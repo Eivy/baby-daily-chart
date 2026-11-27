@@ -3,24 +3,18 @@
  * マッピングに無いコードは元のメッセージをそのまま返す（切り分け用にコードも含める）。
  */
 const MESSAGES: Record<string, string> = {
-  // 認証
-  'auth/invalid-login-credentials': 'メールアドレスまたはパスワードが正しくありません',
-  'auth/invalid-credential': 'メールアドレスまたはパスワードが正しくありません',
-  'auth/wrong-password': 'メールアドレスまたはパスワードが正しくありません',
-  'auth/user-not-found': 'メールアドレスまたはパスワードが正しくありません',
-  'auth/missing-password': 'パスワードを入力してください',
-  'auth/invalid-email': 'メールアドレスの形式が正しくありません',
-  'auth/email-already-in-use': 'このメールアドレスは既に使われています',
-  'auth/weak-password': 'パスワードは6文字以上にしてください',
-  'auth/user-disabled': 'このアカウントは無効になっています',
-  'auth/too-many-requests': '試行回数が多すぎます。しばらくしてから再試行してください',
-  'auth/network-request-failed': 'ネットワークに接続できませんでした。接続を確認してください',
+  // 認証（Google サインインで起こりうるもの）
   'auth/popup-blocked': 'ポップアップがブロックされました。ブラウザの設定でこのサイトを許可してください',
   'auth/popup-closed-by-user': 'ポップアップが閉じられたためサインインできませんでした',
   'auth/cancelled-popup-request': 'サインインがキャンセルされました',
-  'auth/operation-not-allowed': 'このサインイン方法は Firebase コンソールで有効になっていません',
   'auth/unauthorized-domain': 'このドメインを Firebase コンソールの承認済みドメインに追加してください',
+  'auth/operation-not-allowed': 'Google サインインを Firebase コンソールで有効にしてください',
+  'auth/account-exists-with-different-credential': 'このメールアドレスは別のサインイン方法で登録済みです',
+  'auth/user-disabled': 'このアカウントは無効になっています',
+  'auth/too-many-requests': '試行回数が多すぎます。しばらくしてから再試行してください',
+  'auth/network-request-failed': 'ネットワークに接続できませんでした。接続を確認してください',
   'auth/invalid-api-key': 'Firebase API key が正しく設定されていません',
+  'auth/internal-error': 'サインイン中にエラーが発生しました。もう一度お試しください',
   // Cloud Firestore
   'permission-denied': '権限がないため操作できませんでした',
   'not-found': '対象のデータが見つかりません',

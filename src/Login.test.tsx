@@ -1,11 +1,9 @@
-import { render, screen, cleanup } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FirebaseError } from 'firebase/app';
 import {
   getRedirectResult,
   onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
@@ -20,12 +18,9 @@ vi.mock('./firebase', () => ({
 }));
 
 vi.mock('firebase/auth', () => ({
-  createUserWithEmailAndPassword: vi.fn(),
   getRedirectResult: vi.fn(),
   GoogleAuthProvider: class GoogleAuthProvider { },
   onAuthStateChanged: vi.fn(),
-  sendPasswordResetEmail: vi.fn(),
-  signInWithEmailAndPassword: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithRedirect: vi.fn(),
 }));
@@ -53,17 +48,22 @@ afterEach(() => {
 });
 
 describe('Login', () => {
-  it('認証エラーは Firebase のコードではなく日本語の案内として表示する', async () => {
-    vi.mocked(signInWithEmailAndPassword).mockRejectedValue(
-      new FirebaseError('auth/invalid-login-credentials', 'Firebase: Error (auth/invalid-login-credentials).'),
+  it('Google サインインのボタンだけを提示する', () => {
+    renderLogin();
+    expect(screen.getByRole('button', { name: 'Google でサインイン' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('ポップアップが閉じられたら日本語で案内する', async () => {
+    vi.mocked(signInWithPopup).mockRejectedValue(
+      new FirebaseError('auth/popup-closed-by-user', 'The popup has been closed by the user before finalizing the operation.'),
     );
     renderLogin();
 
-    await userEvent.type(screen.getByLabelText(/メールアドレス/), 'a@example.com');
-    await userEvent.type(screen.getByLabelText(/パスワード/), 'secret123');
-    await userEvent.click(screen.getByRole('button', { name: 'サインイン' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Google でサインイン' }));
 
-    expect(await screen.findByText('メールアドレスまたはパスワードが正しくありません')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('ポップアップが閉じられたためサインインできませんでした');
+    expect(vi.mocked(signInWithRedirect)).not.toHaveBeenCalled();
   });
 
   it('ポップアップがブロックされたらリダイレクトでサインインする', async () => {
@@ -76,15 +76,5 @@ describe('Login', () => {
 
     expect(vi.mocked(signInWithRedirect)).toHaveBeenCalled();
     expect(await screen.findByRole('alert')).toHaveTextContent('ページを移動してサインインします');
-  });
-
-  it('パスワードリセットのメールを送信する', async () => {
-    renderLogin();
-
-    await userEvent.type(screen.getByLabelText(/メールアドレス/), 'a@example.com');
-    await userEvent.click(screen.getByRole('button', { name: 'パスワードを忘れた場合' }));
-
-    expect(vi.mocked(sendPasswordResetEmail)).toHaveBeenCalledWith(expect.anything(), 'a@example.com');
-    expect(await screen.findByText('パスワードリセット用のメールを送信しました')).toBeInTheDocument();
   });
 });
