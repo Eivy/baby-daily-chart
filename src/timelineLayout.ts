@@ -13,6 +13,12 @@ export const MIN_TRACK_HEIGHT = 240;
 /** 時刻の目盛りを打つ間隔(時間) */
 export const TICK_HOURS = 3;
 
+/** 表示する範囲の広さ: 選択した 1 日 / その日を最終日とする 1 週間 */
+export type TimelineSpan = 'day' | 'week';
+
+/** 1 週間表示が含む日数 */
+export const WEEK_DAYS = 7;
+
 /** 表示時間帯として確保する最小の広さ(時間)。短すぎるとバーが極端に拡大する。 */
 const MIN_SPAN_HOURS = 6;
 
@@ -41,17 +47,64 @@ export interface Tick {
   top: number;
 }
 
+export interface TimelineDay {
+  /** 当日の 0 時 */
+  date: Date;
+  /** 当日 0 時〜翌 0 時。1 日表示と同じ広さを使い、日ごとに高さを比べられるようにする */
+  range: TimelineRange;
+  /** その日にまたがる記録(前日から続く記録はその日の開始で切り詰める) */
+  happens: Happen[];
+  /** 現在時刻がこの日に含まれるか(「今」の線を描く列) */
+  today: boolean;
+}
+
 /**
- * 表示する時間帯を求める。
+ * 選択した日から表示範囲の基準となる時間帯を求める。
+ * 1 日表示は当日だけ、1 週間表示は選択した日を最終日として過去 WEEK_DAYS 日(選択した日を含む直近 7 日)。
+ * Timeline が Firestore から読み出す範囲としても使う。
+ */
+export function timelineWindow(span: TimelineSpan, date: Date): TimelineRange {
+  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = (offset: number) => new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + offset);
+  return {
+    from: day(span === 'week' ? 1 - WEEK_DAYS : 0),
+    to: day(1),
+  };
+}
+
+/**
+ * 1 週間表示の列を求める(選択した日を含む直近 7 日ぶんを左から右へ日付順)。
+ * 各列は当日 0 時〜翌 0 時の同じ広さを使うので、列の高さ=24 時間として日ごとに比較できる。
+ * 日またぎの記録はまたがる各列にそれぞれ現れ、列の境界で切り詰める。
+ */
+export function timelineDays(happens: Happen[], date: Date, now: Date): TimelineDay[] {
+  const view = timelineWindow('week', date);
+  const dayStart = view.from;
+  const days: TimelineDay[] = [];
+  for (let offset = 0; offset < WEEK_DAYS; offset++) {
+    const from = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + offset);
+    const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
+    const range: TimelineRange = { from, to };
+    days.push({
+      date: from,
+      range,
+      happens: happens.filter((happen) => happen.Start < to && (happen.End === '-' || happen.End > from)),
+      today: now.getTime() >= from.getTime() && now.getTime() < to.getTime(),
+    });
+  }
+  return days;
+}
+
+/**
+ * 1 日表示で表示する時間帯を求める。
  * 当日(当日 0 時〜翌 0 時)の中でイベントと「今」をすべて含む範囲を、
  * TICK_HOURS 時間刻みの境界へ外側へ丸める(MIN_SPAN_HOURS より狭い場合は広げる)。
  * イベントがない日は一日全体を返す。
  */
 export function timelineRange(happens: Happen[], date: Date, now: Date): TimelineRange {
-  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const dayEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
-  const dayStartMs = dayStart.getTime();
-  const dayEndMs = dayEnd.getTime();
+  const view = timelineWindow('day', date);
+  const dayStartMs = view.from.getTime();
+  const dayEndMs = view.to.getTime();
   const clamp = (time: number) => Math.min(Math.max(time, dayStartMs), dayEndMs);
 
   const points: number[] = [];
@@ -64,7 +117,7 @@ export function timelineRange(happens: Happen[], date: Date, now: Date): Timelin
     points.push(happen.End === '-' ? now.getTime() : happen.End.getTime());
   });
   if (points.length === 0) {
-    return { from: dayStart, to: dayEnd };
+    return { from: view.from, to: view.to };
   }
 
   const stepMs = TICK_HOURS * HOUR_MS;
@@ -75,7 +128,7 @@ export function timelineRange(happens: Happen[], date: Date, now: Date): Timelin
   while (toMs - fromMs < MIN_SPAN_HOURS * HOUR_MS) {
     const nextFrom = Math.max(dayStartMs, fromMs - stepMs);
     const nextTo = Math.min(dayEndMs, toMs + stepMs);
-    // 当日全体を使っても下限に届かない(あり得ないが)場合は打ち切る
+    // 表示範囲全体を使っても下限に届かない(あり得ないが)場合は打ち切る
     if (nextFrom === fromMs && nextTo === toMs) {
       break;
     }

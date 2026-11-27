@@ -6,6 +6,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
+  Select,
   TextField,
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -29,6 +31,7 @@ import { db } from './firebase';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
+import { timelineWindow, type TimelineSpan } from './timelineLayout';
 import TimelineChart from './TimelineChart';
 
 type Props = State & Actions;
@@ -38,6 +41,8 @@ interface LocalState {
   buttons: ButtonSetting[];
   timeline: Happen[];
   date: Date;
+  /** タイムラインの表示範囲(1 日 / 1 週間) */
+  span: TimelineSpan;
   datePickerOpen: boolean;
   open: boolean;
   openUpdate: boolean;
@@ -57,6 +62,7 @@ class Timeline extends React.Component<Props, LocalState> {
   constructor(props: Props) {
     super(props);
     this.datePickerChanged = this.datePickerChanged.bind(this);
+    this.spanChanged = this.spanChanged.bind(this);
     this.openDatePicker = this.openDatePicker.bind(this);
     this.closeDatePicker = this.closeDatePicker.bind(this);
     this.closeUpdate = this.closeUpdate.bind(this);
@@ -67,6 +73,7 @@ class Timeline extends React.Component<Props, LocalState> {
       buttons: [],
       timeline: [],
       date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
+      span: 'day',
       datePickerOpen: false,
       open: false,
       openUpdate: false,
@@ -99,7 +106,7 @@ class Timeline extends React.Component<Props, LocalState> {
   }
 
   componentDidUpdate(_prev: Props, state: LocalState) {
-    if (state.date !== this.state.date) {
+    if (state.date !== this.state.date || state.span !== this.state.span) {
       this.updateTimeline();
     }
   }
@@ -119,10 +126,11 @@ class Timeline extends React.Component<Props, LocalState> {
     if (this.timelineSub) this.timelineSub();
     const user = doc(db(), 'Users', this.props.user);
     this.setState({ timeline: [] });
-    const date = this.state.date;
-    const before_week = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 7);
-    const after_week = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7);
-    const date_end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+    const view = timelineWindow(this.state.span, this.state.date);
+    // 前日から続く記録を取りこぼさないよう、表示範囲より 1 週間前から読み始める
+    const day = (from: Date, offset: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
+    const before_week = day(view.from, -7);
+    const after_week = day(view.to, 7);
     const timelineQuery = query(
       collection(user, 'timeline'),
       where('Start', '>=', before_week),
@@ -132,7 +140,7 @@ class Timeline extends React.Component<Props, LocalState> {
       let timeline: Happen[] = this.state.timeline;
       snapshot.docChanges().forEach((v) => {
         const d = v.doc.data();
-        if (!d || d.Start.toDate() > date_end || (d.End !== '-' && d.End.toDate() < date)) {
+        if (!d || d.Start.toDate() >= view.to || (d.End !== '-' && d.End.toDate() < view.from)) {
           return;
         }
         if (v.type === 'added') {
@@ -217,6 +225,10 @@ class Timeline extends React.Component<Props, LocalState> {
     if (date) {
       this.setState({ date });
     }
+  }
+
+  spanChanged(event: { target: { value: unknown } }) {
+    this.setState({ span: event.target.value as TimelineSpan });
   }
 
   openDatePicker() {
@@ -354,9 +366,21 @@ class Timeline extends React.Component<Props, LocalState> {
               }}
             />
           </div>
+          <Select
+            id="timeline-span"
+            aria-label="表示範囲"
+            value={this.state.span}
+            onChange={this.spanChanged}
+            size="small"
+            sx={{ ml: 1, verticalAlign: 'top' }}
+          >
+            <MenuItem value="day">1日</MenuItem>
+            <MenuItem value="week">1週間</MenuItem>
+          </Select>
           <TimelineChart
             happens={this.state.timeline}
             date={date}
+            span={this.state.span}
             onSelect={(happen) => this.openUpdate(happen)}
           />
           <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>

@@ -1,12 +1,54 @@
 /* 画面の残り高さを使い切る(親の .screen が残りの高さを渡す) */
 .timeline {
   display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   /* timelineLayout.ts の MIN_TRACK_HEIGHT と揃える */
   min-height: 240px;
   /* 最後の時刻ラベルのための余白 */
   padding-bottom: 1.4em;
   margin-top: 0.5em;
+}
+
+/* 1 週間表示: 日を横に並べる。列が狭くなりすぎる場合は横にスクロールさせる */
+.timeline-week {
+  overflow-x: auto;
+}
+
+/* 時刻の目盛りとトラックを並べる行(1 週間表示は列ぶん広がる) */
+.timeline-body,
+.timeline-week-body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.3em;
+}
+
+/* 1 週間表示の列見出し。トラックと同じ幅になるように目盛り欄ぶん空ける */
+.timeline-week-heads {
+  display: flex;
+  gap: 0.3em;
+  padding-bottom: 0.2em;
+}
+
+.timeline-head {
+  flex: 1 1 0;
+  min-width: 3.4em;
+  font-size: 0.75rem;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.timeline-head-hours {
+  flex: none;
+  width: 3.6em;
+  min-width: 3.6em;
+}
+
+/* 今日は「今」の線と同じ色で目印する */
+.timeline-head-today {
+  font-weight: 700;
+  color: #e53935;
 }
 
 /* 時刻の目盛り */
@@ -23,12 +65,17 @@
   color: #666;
 }
 
-/* バーを置く軸 */
+/* バーを置く軸(1 日表示は 1 本、1 週間表示は 1 日ぶんずつ並ぶ) */
 .timeline-track {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
   border-left: 1px solid #bbb;
+}
+
+.timeline-week .timeline-track {
+  flex: 1 1 0;
+  min-width: 3.4em;
 }
 
 .timeline-tick {
@@ -62,6 +109,11 @@
   text-align: left;
   overflow: hidden;
   cursor: pointer;
+}
+
+/* 1 週間表示は列が狭いので文字を小さくする */
+.timeline-week .timeline-bar {
+  font-size: 0.7rem;
 }
 
 .timeline-bar-running {

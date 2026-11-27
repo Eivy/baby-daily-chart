@@ -1,16 +1,22 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
+import { ja } from 'date-fns/locale';
 import {
   layoutHappens,
+  timelineDays,
   timelineRange,
   timelineTicks,
   MIN_TRACK_HEIGHT,
+  type TimelineDay,
+  type TimelineSpan,
 } from './timelineLayout';
 import './TimelineChart.css';
 
 interface Props {
   happens: Happen[];
   date: Date;
+  /** 表示範囲の広さ(1 日 / 1 週間)。1 週間表示は日を横に並べる */
+  span?: TimelineSpan;
   /** バーに触れたときに編集を開く */
   onSelect: (happen: Happen) => void;
   /** トラックの高さ(px)。省略すると画面の残り高さを実測する(テストでは固定できる) */
@@ -34,14 +40,25 @@ function colorFor(name: string): { backgroundColor: string; borderColor: string;
   };
 }
 
-function describe(happen: Happen, now: Date): string {
-  const end = happen.End === '-' ? `〜${format(now, 'HH:mm')}(進行中)` : format(happen.End, 'HH:mm');
-  return `${happen.Baby} ${happen.Label} ${format(happen.Start, 'HH:mm')}〜${end}${happen.Memo ? `\n${happen.Memo}` : ''}`;
+/** 1 週間表示では日付も含めて出す(列の境界で切り詰めたバーの元になった時刻を見る) */
+function timeFormat(span: TimelineSpan): string {
+  return span === 'week' ? 'M/d HH:mm' : 'HH:mm';
 }
 
-const TimelineChart: React.FC<Props> = ({ happens, date, onSelect, height }) => {
+function describe(happen: Happen, now: Date, span: TimelineSpan): string {
+  const fmt = timeFormat(span);
+  const end = happen.End === '-' ? `〜${format(now, fmt)}(進行中)` : format(happen.End, fmt);
+  return `${happen.Baby} ${happen.Label} ${format(happen.Start, fmt)}〜${end}${happen.Memo ? `\n${happen.Memo}` : ''}`;
+}
+
+/** 1 週間表示の列見出し */
+function dayLabel(day: Date): string {
+  return format(day, 'M/d EEE', { locale: ja });
+}
+
+const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect, height }) => {
   const [now, setNow] = useState(() => new Date());
-  const trackRef = useRef<HTMLDivElement>(null);
+  const hoursRef = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
 
   useEffect(() => {
@@ -52,11 +69,12 @@ const TimelineChart: React.FC<Props> = ({ happens, date, onSelect, height }) => 
 
   useLayoutEffect(() => {
     // 画面の残り高さを実測して、縦の目盛りをそこへ引き伸ばす
-    const track = trackRef.current;
-    if (!track) {
+    // (時刻の目盛り欄はトラックと同じ高さになるので、そこを測れば 1 日表示でも 1 週間表示でも使える)
+    const hours = hoursRef.current;
+    if (!hours) {
       return;
     }
-    const measure = () => setMeasured(track.clientHeight);
+    const measure = () => setMeasured(hours.clientHeight);
     measure();
     if (typeof ResizeObserver === 'undefined') {
       // ResizeObserver を持たない環境(jsdom など)ではリサイズだけ追う
@@ -64,55 +82,92 @@ const TimelineChart: React.FC<Props> = ({ happens, date, onSelect, height }) => 
       return () => window.removeEventListener('resize', measure);
     }
     const observer = new ResizeObserver(measure);
-    observer.observe(track);
+    observer.observe(hours);
     return () => observer.disconnect();
   }, []);
 
   const trackHeight = Math.max(height ?? measured, MIN_TRACK_HEIGHT);
-  const range = useMemo(() => timelineRange(happens, date, now), [happens, date, now]);
-  const bars = useMemo(() => layoutHappens(happens, range, now, trackHeight), [happens, range, now, trackHeight]);
-  const ticks = useMemo(() => timelineTicks(range), [range]);
-  const spanMs = range.to.getTime() - range.from.getTime();
-  const today = date.toDateString() === now.toDateString() && spanMs > 0;
-  const nowTop = today ? Math.min(Math.max((now.getTime() - range.from.getTime()) / spanMs, 0), 1) : 0;
+  // 1 日表示はイベントに合わせてズームした 1 本、1 週間表示は各日 24 時間の列を日付順に並べる
+  const columns = useMemo(() => {
+    const days: TimelineDay[] = span === 'week' ? timelineDays(happens, date, now) : [dayColumn(happens, date, now)];
+    return days.map((day) => ({ day, bars: layoutHappens(day.happens, day.range, now, trackHeight) }));
+  }, [happens, date, now, span, trackHeight]);
+  const ticks = useMemo(() => timelineTicks(columns[0].day.range), [columns]);
+  const isWeek = span === 'week';
 
   return (
-    <div className="timeline">
-      <div className="timeline-hours">
-        {ticks.map((tick) => (
-          <span key={tick.time.getTime()} className="timeline-hour" style={{ top: `${tick.top * 100}%` }}>
-            {format(tick.time, 'HH:mm')}
-          </span>
-        ))}
-      </div>
-      <div className="timeline-track" ref={trackRef}>
-        {ticks.map((tick) => (
-          <div key={tick.time.getTime()} className="timeline-tick" style={{ top: `${tick.top * 100}%` }} />
-        ))}
-        {today && <div className="timeline-now" style={{ top: `${nowTop * 100}%` }} />}
-        {bars.map((bar) => (
-          <button
-            type="button"
-            key={bar.happen.ID}
-            className={`timeline-bar${bar.running ? ' timeline-bar-running' : ''}`}
-            style={{
-              top: bar.top,
-              height: bar.height,
-              left: `calc(${bar.left * 100}% + 2px)`,
-              width: `calc(${bar.width * 100}% - 4px)`,
-              ...colorFor(bar.happen.Baby),
-            }}
-            title={describe(bar.happen, now)}
-            onClick={() => onSelect(bar.happen)}
-          >
-            <span className="timeline-bar-title">{`${bar.happen.Label} ${bar.happen.Baby}`}</span>
-            {bar.running && <span className="timeline-bar-state">進行中</span>}
-            {bar.happen.Memo && <span className="timeline-bar-memo">{bar.happen.Memo}</span>}
-          </button>
+    <div className={`timeline${isWeek ? ' timeline-week' : ''}`}>
+      {isWeek && (
+        <div className="timeline-week-heads">
+          {/* 目盛り欄のぶんを空けて、見出しをトラックと揃える */}
+          <span className="timeline-head timeline-head-hours" />
+          {columns.map(({ day }) => (
+            <span key={day.date.getTime()} className={`timeline-head${day.today ? ' timeline-head-today' : ''}`}>
+              {dayLabel(day.date)}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className={isWeek ? 'timeline-week-body' : 'timeline-body'}>
+        <div className="timeline-hours" ref={hoursRef}>
+          {ticks.map((tick) => (
+            <span key={tick.time.getTime()} className="timeline-hour" style={{ top: `${tick.top * 100}%` }}>
+              {format(tick.time, 'HH:mm')}
+            </span>
+          ))}
+        </div>
+        {columns.map(({ day, bars }) => (
+          <div key={day.date.getTime()} className="timeline-track">
+            {ticks.map((tick) => (
+              <div key={tick.time.getTime()} className="timeline-tick" style={{ top: `${tick.top * 100}%` }} />
+            ))}
+            {day.today && <div className="timeline-now" style={{ top: `${nowTop(day, now) * 100}%` }} />}
+            {bars.map((bar) => (
+              <button
+                type="button"
+                key={bar.happen.ID}
+                className={`timeline-bar${bar.running ? ' timeline-bar-running' : ''}`}
+                style={{
+                  top: bar.top,
+                  height: bar.height,
+                  left: `calc(${bar.left * 100}% + 2px)`,
+                  width: `calc(${bar.width * 100}% - 4px)`,
+                  ...colorFor(bar.happen.Baby),
+                }}
+                title={describe(bar.happen, now, span)}
+                onClick={() => onSelect(bar.happen)}
+              >
+                <span className="timeline-bar-title">{`${bar.happen.Label} ${bar.happen.Baby}`}</span>
+                {bar.running && <span className="timeline-bar-state">進行中</span>}
+                {bar.happen.Memo && <span className="timeline-bar-memo">{bar.happen.Memo}</span>}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
     </div>
   );
 };
+
+/** 1 日表示の列(イベントと「今」を含むようズームした範囲を当日ぶんの幅に使う) */
+function dayColumn(happens: Happen[], date: Date, now: Date): TimelineDay {
+  const range = timelineRange(happens, date, now);
+  return {
+    date,
+    range,
+    happens,
+    today: now.getTime() >= range.from.getTime() && now.getTime() < range.to.getTime(),
+  };
+}
+
+/** 「今」の線を描く位置(その列の範囲内に現在時刻があるときだけ使う) */
+function nowTop(day: TimelineDay, now: Date): number {
+  const fromMs = day.range.from.getTime();
+  const toMs = day.range.to.getTime();
+  if (toMs <= fromMs) {
+    return 0;
+  }
+  return Math.min(Math.max((now.getTime() - fromMs) / (toMs - fromMs), 0), 1);
+}
 
 export default TimelineChart;

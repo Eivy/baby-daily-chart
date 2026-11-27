@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   layoutHappens,
+  timelineDays,
   timelineRange,
   timelineTicks,
+  timelineWindow,
   type Tick,
   type TimelineRange,
   MIN_BAR_HEIGHT,
   TICK_HOURS,
+  WEEK_DAYS,
 } from './timelineLayout';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -27,6 +30,18 @@ function layoutOf(happens: Happen[], now: Date, trackHeight = TRACK_HEIGHT) {
   const range: TimelineRange = { from: at(0), to: new Date(2026, 4, 11) };
   return layoutHappens(happens, range, now, trackHeight);
 }
+
+describe('timelineWindow', () => {
+  it('1 日表示は当日だけ、1 週間表示は選択した日を最終日として 7 日分を使う', () => {
+    expect(timelineWindow('day', DAY)).toEqual({ from: at(0), to: new Date(2026, 4, 11) });
+
+    const week = timelineWindow('week', DAY);
+    expect(week.from).toEqual(new Date(2026, 4, 4));
+    expect(week.to).toEqual(new Date(2026, 4, 11));
+    const days = (week.to.getTime() - week.from.getTime()) / (24 * HOUR_MS);
+    expect(days).toBe(WEEK_DAYS);
+  });
+});
 
 describe('timelineRange', () => {
   it('イベントがない日は一日全体を表示する', () => {
@@ -57,6 +72,40 @@ describe('timelineRange', () => {
     expect(hours).toBeGreaterThanOrEqual(6);
     expect(range.from.getTime()).toBeGreaterThanOrEqual(at(0).getTime());
     expect(range.to.getTime()).toBeLessThanOrEqual(new Date(2026, 4, 11).getTime());
+  });
+});
+
+describe('timelineDays', () => {
+  /** 1 週間表示で見ている当日(5/10)より後ろの日が「今日」 */
+  const now = at(9, 0, new Date(2026, 4, 20));
+
+  it('選択した日を含む 7 日ぶんを日付順に並べ、各列は当日 0 時〜翌 0 時を使う', () => {
+    const days = timelineDays([], DAY, now);
+    expect(days.map((d) => d.date.getDate())).toEqual([4, 5, 6, 7, 8, 9, 10]);
+    days.forEach((d) => {
+      expect(d.range.from).toEqual(d.date);
+      expect(d.range.to.getTime() - d.range.from.getTime()).toBe(24 * HOUR_MS);
+    });
+  });
+
+  it('記録はその日が関わる列にだけ現れる', () => {
+    const days = timelineDays([happen('1', at(10, 0, new Date(2026, 4, 6)), at(11, 0, new Date(2026, 4, 6)))], DAY, now);
+    expect(days.map((d) => d.happens.length)).toEqual([0, 0, 1, 0, 0, 0, 0]);
+  });
+
+  it('日をまたぐ記録はまたがる各列に現れる', () => {
+    const days = timelineDays([happen('1', at(22, 0, new Date(2026, 4, 6)), at(3, 0, new Date(2026, 4, 7)))], DAY, now);
+    expect(days.map((d) => d.happens.length)).toEqual([0, 0, 1, 1, 0, 0, 0]);
+  });
+
+  it('終了していない記録は開始から今日までの列に現れる', () => {
+    const days = timelineDays([happen('1', at(22, 0, new Date(2026, 4, 9)), '-')], DAY, at(11));
+    expect(days.map((d) => d.happens.length)).toEqual([0, 0, 0, 0, 0, 1, 1]);
+  });
+
+  it('現在時刻を含む列にだけ「今」の印をつける', () => {
+    expect(timelineDays([], DAY, at(11)).map((d) => d.today)).toEqual([false, false, false, false, false, false, true]);
+    expect(timelineDays([], DAY, now).some((d) => d.today)).toBe(false);
   });
 });
 
