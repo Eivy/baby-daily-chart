@@ -27,8 +27,10 @@ import {
   query,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
 
@@ -116,10 +118,20 @@ class Config extends React.Component<Props, LocalState> {
     this.setState({ addNewCoop: event.target.value });
   }
 
-  addBaby() {
+  showError(e: unknown) {
+    console.error(e);
+    alert('失敗しました\n' + errorMessage(e));
+  }
+
+  async addBaby() {
     if (this.state.newBabyName === "") return;
-    addDoc(collection(db(), 'Users', this.props.user, 'baby'), { Name: this.state.newBabyName })
-      .then(() => this.setState({ newBabyName: '' }));
+    try {
+      await addDoc(collection(db(), 'Users', this.props.user, 'baby'), { Name: this.state.newBabyName });
+      this.setState({ newBabyName: '' });
+    }
+    catch (e) {
+      this.showError(e);
+    }
   }
 
   addButton(baby?: string) {
@@ -131,32 +143,59 @@ class Config extends React.Component<Props, LocalState> {
     this.setState({ open: true });
   }
 
-  updateButton() {
-    if (this.state.targetButton?.ID) {
-      setDoc(doc(db(), 'Users', this.props.user, 'button', this.state.targetButton.ID), this.state.targetButton);
-    } else {
-      addDoc(collection(db(), 'Users', this.props.user, 'button'), this.state.targetButton!);
-    }
-    this.setState({ open: false });
-  }
-
-  removeBaby(baby: Baby) {
-    if (window.confirm('本当に削除しますか?')) {
-      deleteDoc(doc(db(), 'Users', this.props.user, 'baby', baby.ID));
-      getDocs(query(collection(db(), 'Users', this.props.user, 'button'), where('For', '==', baby.ID)))
-        .then((snap) => {
-          snap.forEach((v) => {
-            deleteDoc(doc(db(), 'Users', this.props.user, 'button', v.id));
-          });
-        });
-    }
-  }
-
-  removeButton() {
-    if (window.confirm('本当に削除しますか?')) {
-      const button = this.state.targetButton!;
-      deleteDoc(doc(db(), 'Users', this.props.user, 'button', button.ID));
+  async updateButton() {
+    const button = this.state.targetButton;
+    if (!button) {
       this.setState({ open: false });
+      return;
+    }
+    try {
+      if (button.ID) {
+        await setDoc(doc(db(), 'Users', this.props.user, 'button', button.ID), button);
+      } else {
+        await addDoc(collection(db(), 'Users', this.props.user, 'button'), button);
+      }
+      this.setState({ open: false });
+    }
+    catch (e) {
+      this.showError(e);
+    }
+  }
+
+  async removeBaby(baby: Baby) {
+    if (!window.confirm('本当に削除しますか?')) {
+      return;
+    }
+    try {
+      const snap = await getDocs(query(collection(db(), 'Users', this.props.user, 'button'), where('For', '==', baby.ID)));
+      // 赤ちゃん本体と専用ボタンをまとめて削除する（途中で失敗したら全部取り消し）
+      const batch = writeBatch(db());
+      batch.delete(doc(db(), 'Users', this.props.user, 'baby', baby.ID));
+      snap.docs.forEach((v) => {
+        batch.delete(doc(db(), 'Users', this.props.user, 'button', v.id));
+      });
+      await batch.commit();
+    }
+    catch (e) {
+      this.showError(e);
+    }
+  }
+
+  async removeButton() {
+    const button = this.state.targetButton;
+    if (!button) {
+      this.setState({ open: false });
+      return;
+    }
+    if (!window.confirm('本当に削除しますか?')) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db(), 'Users', this.props.user, 'button', button.ID));
+      this.setState({ open: false });
+    }
+    catch (e) {
+      this.showError(e);
     }
   }
 
@@ -178,26 +217,46 @@ class Config extends React.Component<Props, LocalState> {
   async permitUser() {
     const uids = Array.from(this.state.uids);
     uids.push(this.state.addNewCoop);
-    await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
-    this.setState({ addNewCoop: '' });
+    try {
+      await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
+      this.setState({ addNewCoop: '' });
+    }
+    catch (e) {
+      this.showError(e);
+    }
   }
 
   async removePermitted(uid: string) {
     const uids = Array.from(this.state.uids);
     uids.splice(uids.indexOf(uid), 1);
-    await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
+    try {
+      await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
+    }
+    catch (e) {
+      this.showError(e);
+    }
   }
 
-  updatePhysbtn(k: number, id: string) {
+  async updatePhysbtn(k: number, id: string) {
     const v = { ...this.state.physbtn };
     v["b" + k] = id;
-    setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
+    try {
+      await setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
+    }
+    catch (e) {
+      this.showError(e);
+    }
   }
 
-  updatePhysbtnBaby(k: number, id: string) {
+  async updatePhysbtnBaby(k: number, id: string) {
     const v = { ...this.state.physbtn };
     v["a" + k] = id;
-    setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
+    try {
+      await setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
+    }
+    catch (e) {
+      this.showError(e);
+    }
   }
 
   openDialog(button: ButtonSetting, baby: Baby | undefined) {
@@ -261,7 +320,9 @@ class Config extends React.Component<Props, LocalState> {
         <div>
           {
             [1, 2, 3].map((k) => {
-              const babyID = this.state.physbtn[`a${k}`] ?? '';
+              // 未設定設定時は undefined のまま比較する（For: '' のボタンが全スロットに出ないように従来の挙動を維持する）
+              const rawBabyID: string | undefined = this.state.physbtn[`a${k}`];
+              const babyID = rawBabyID ?? '';
               const buttonID = this.state.physbtn[`b${k}`] ?? '';
               return (
                 <div key={k} style={{ margin: "2em 0 2em 0" }}>
@@ -288,7 +349,7 @@ class Config extends React.Component<Props, LocalState> {
                     >
                       <option value="" aria-label="未設定" />
                       {
-                        this.state.buttons.filter((button) => button.For === undefined || button.For === babyID).map((button) => {
+                        this.state.buttons.filter((button) => button.For === undefined || button.For === rawBabyID).map((button) => {
                           return (<option key={button.ID} value={button.ID}>{button.Name}</option>);
                         })
                       }

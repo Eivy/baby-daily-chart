@@ -3,6 +3,13 @@ import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
+/** /__/firebase/init.json を待ち続ける時間を上限（開発サーバー未起動時に素早く .env へフォールバックする） */
+const CONFIG_FETCH_TIMEOUT = 3000;
+
+function isUsable(config: FirebaseOptions | undefined): config is FirebaseOptions {
+  return Boolean(config && config.apiKey && config.projectId && config.appId);
+}
+
 /**
  * Firebase Hosting が提供する `/__/firebase/init.json` を優先して読む。
  * （`npm run emulator` で起動する開発サーバー、および本番の Firebase Hosting は
@@ -10,17 +17,22 @@ import { getFirestore } from 'firebase/firestore';
  * 開発サーバーが起動していない場合は `.env.local` の VITE_FIREBASE_* にフォールバックする。
  */
 async function readConfig(): Promise<FirebaseOptions | undefined> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG_FETCH_TIMEOUT);
   try {
-    const response = await fetch('/__/firebase/init.json');
+    const response = await fetch('/__/firebase/init.json', { signal: controller.signal });
     if (response.ok) {
       const config = await response.json() as FirebaseOptions | undefined;
-      if (config && config.apiKey && config.projectId) {
+      if (isUsable(config)) {
         return config;
       }
     }
   }
   catch {
-    // 開発サーバー未起動などの場合は .env の設定を使う
+    // 開発サーバー未起動・タイムアウトなどの場合は .env の設定を使う
+  }
+  finally {
+    clearTimeout(timer);
   }
 
   const config: FirebaseOptions = {
@@ -32,10 +44,7 @@ async function readConfig(): Promise<FirebaseOptions | undefined> {
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
   };
-  if (!config.apiKey || !config.projectId || !config.appId) {
-    return undefined;
-  }
-  return config;
+  return isUsable(config) ? config : undefined;
 }
 
 export async function initFirebase(): Promise<void> {
@@ -47,11 +56,17 @@ export async function initFirebase(): Promise<void> {
     throw new Error('Firebase の設定が見つかりません。`npm run emulator` で Hosting 開発サーバーを起動するか、.env.local に VITE_FIREBASE_* を設定してください。');
   }
   const app = initializeApp(config);
+  // Analytics は必須ではないため、失敗してもアプリの起動を止めない
   if (config.measurementId) {
-    const supported = await isSupported();
-    if (supported) {
-      getAnalytics(app);
-    }
+    isSupported()
+      .then((supported) => {
+        if (supported) {
+          getAnalytics(app);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Analytics の初期化に失敗しました', error);
+      });
   }
 }
 

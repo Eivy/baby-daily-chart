@@ -22,5 +22,6 @@ initFirebase()
     );
   })
   .catch((error: unknown) => {
+    console.error(error);
     container.textContent = error instanceof Error ? error.message : String(error);
   });

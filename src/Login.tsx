@@ -11,12 +11,16 @@ import {
 } from '@mui/material';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
 import { auth } from './firebase';
+import { errorCode, errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
 
@@ -27,11 +31,13 @@ interface LocalState {
   password: string;
   signUp: boolean;
   error: string | null;
+  notice: string | null;
   busy: boolean;
 }
 
 class Login extends React.Component<Props, LocalState> {
   unsubscribe: (() => void) | undefined;
+  mounted = false;
 
   constructor(props: Props) {
     super(props);
@@ -42,11 +48,13 @@ class Login extends React.Component<Props, LocalState> {
       password: '',
       signUp: false,
       error: null,
+      notice: null,
       busy: false,
     };
   }
 
   componentDidMount() {
+    this.mounted = true;
     this.unsubscribe = onAuthStateChanged(auth(), (user) => {
       if (user) {
         const url = new URL(window.location.toString());
@@ -62,10 +70,29 @@ class Login extends React.Component<Props, LocalState> {
         this.props.updateScreen('login');
       }
     });
+    // リダイレクトを使ったサインインの結果（失敗していればここで受け取る）
+    getRedirectResult(auth())
+      .catch((e: unknown) => {
+        this.showError(e);
+      });
   }
 
   componentWillUnmount() {
+    this.mounted = false;
     if (this.unsubscribe) this.unsubscribe();
+  }
+
+  showError(e: unknown) {
+    console.error(e);
+    if (this.mounted) {
+      this.setState({ error: errorMessage(e), notice: null });
+    }
+  }
+
+  showNotice(message: string) {
+    if (this.mounted) {
+      this.setState({ notice: message, error: null });
+    }
   }
 
   changedEmail(event: React.ChangeEvent<HTMLInputElement>) {
@@ -79,7 +106,7 @@ class Login extends React.Component<Props, LocalState> {
   async signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const { email, password, signUp } = this.state;
-    this.setState({ busy: true, error: null });
+    this.setState({ busy: true, error: null, notice: null });
     try {
       if (signUp) {
         await createUserWithEmailAndPassword(auth(), email, password);
@@ -88,28 +115,59 @@ class Login extends React.Component<Props, LocalState> {
       }
     }
     catch (e) {
-      this.setState({ error: errorMessage(e) });
+      this.showError(e);
     }
     finally {
-      this.setState({ busy: false });
+      if (this.mounted) {
+        this.setState({ busy: false });
+      }
     }
   }
 
   async signInWithGoogle() {
-    this.setState({ busy: true, error: null });
+    this.setState({ busy: true, error: null, notice: null });
     try {
       await signInWithPopup(auth(), new GoogleAuthProvider());
     }
     catch (e) {
-      this.setState({ error: errorMessage(e) });
+      // ポップアップが使えるブラウザ以外ではリダイレクトでサインインする
+      if (errorCode(e) === 'auth/popup-blocked') {
+        this.showNotice('ポップアップが開けないため、ページを移動してサインインします');
+        try {
+          await signInWithRedirect(auth(), new GoogleAuthProvider());
+        }
+        catch (e2) {
+          this.showError(e2);
+        }
+      }
+      else {
+        this.showError(e);
+      }
     }
     finally {
-      this.setState({ busy: false });
+      if (this.mounted) {
+        this.setState({ busy: false });
+      }
+    }
+  }
+
+  async resetPassword() {
+    const { email } = this.state;
+    if (!email) {
+      this.showError('メールアドレスを入力してください');
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth(), email);
+      this.showNotice('パスワードリセット用のメールを送信しました');
+    }
+    catch (e) {
+      this.showError(e);
     }
   }
 
   render() {
-    const { email, password, signUp, error, busy } = this.state;
+    const { email, password, signUp, error, notice, busy } = this.state;
     return (
       <Box sx={{ maxWidth: 400, mx: 'auto', p: 2 }}>
         <Stack spacing={2}>
@@ -117,6 +175,7 @@ class Login extends React.Component<Props, LocalState> {
             {signUp ? 'アカウント作成' : 'サインイン'}
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
+          {notice && <Alert severity="info">{notice}</Alert>}
           <Button
             variant="contained"
             color="primary"
@@ -153,22 +212,21 @@ class Login extends React.Component<Props, LocalState> {
               </Button>
             </Stack>
           </form>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="body2">
               {signUp ? 'アカウントはありますか？' : 'アカウントをお持ちでない方は'}
             </Typography>
-            <Button variant="text" onClick={() => this.setState({ signUp: !signUp, error: null })}>
+            <Button variant="text" onClick={() => this.setState({ signUp: !signUp, error: null, notice: null })}>
               {signUp ? 'サインイン' : '新規作成'}
+            </Button>
+            <Button variant="text" onClick={() => this.resetPassword()}>
+              パスワードを忘れた場合
             </Button>
           </Stack>
         </Stack>
       </Box>
     );
   }
-}
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 export default connect(mapStateToProps, mapDispatchToProps)(Login);

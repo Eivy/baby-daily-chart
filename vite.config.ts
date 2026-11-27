@@ -17,7 +17,8 @@ export default defineConfig({
   build: {
     // firebase.json の hosting.public が "build" になっている
     outDir: 'build',
-    sourcemap: true,
+    // 本番公開用に sourcemap を配信しない（デバッグは dev と errors.ts のコード表示で行う）
+    sourcemap: false,
   },
   test: {
     environment: 'jsdom',

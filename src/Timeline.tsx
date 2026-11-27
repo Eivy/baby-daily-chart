@@ -29,10 +29,12 @@ import {
   getDocs,
   onSnapshot,
   query,
+  type QuerySnapshot,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
 
@@ -156,16 +158,30 @@ class Timeline extends React.Component<Props, LocalState> {
     });
   }
 
+  showError(e: unknown) {
+    console.error(e);
+    alert('失敗しました\n' + errorMessage(e));
+  }
+
   async NewHappen(event: React.MouseEvent<HTMLButtonElement>, button: ButtonSetting, baby: string) {
     const target = event.currentTarget;
     target.disabled = true;
     const timeline = collection(db(), 'Users', this.props.user, 'timeline');
-    const exist = await getDocs(query(
-      timeline,
-      where('Baby', '==', baby),
-      where('Label', '==', button.Name),
-      where('End', '==', '-'),
-    ));
+    let exist: QuerySnapshot<DocumentData>;
+    try {
+      exist = await getDocs(query(
+        timeline,
+        where('Baby', '==', baby),
+        where('Label', '==', button.Name),
+        where('End', '==', '-'),
+      ));
+    }
+    catch (e) {
+      // 読み取りに失敗した場合はボタンを元に戻しておかないと二度と押せなくなる
+      target.disabled = false;
+      this.showError(e);
+      return;
+    }
     if (exist.empty && button.UseMemo && !this.state.memo) {
       target.disabled = false;
       this.setState({ targetButton: button, targetBaby: baby, open: true });
@@ -176,13 +192,16 @@ class Timeline extends React.Component<Props, LocalState> {
         if (exist.empty) {
           await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: '-' });
         } else {
-          exist.forEach(async (v) => {
-            await updateDoc(doc(db(), 'Users', this.props.user, 'timeline', v.id), { End: new Date() });
-          });
+          await Promise.all(exist.docs.map((v) => {
+            return updateDoc(doc(db(), 'Users', this.props.user, 'timeline', v.id), { End: new Date() });
+          }));
         }
       } else {
         await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: new Date() });
       }
+    }
+    catch (e) {
+      this.showError(e);
     }
     finally {
       target.disabled = false;
@@ -200,16 +219,16 @@ class Timeline extends React.Component<Props, LocalState> {
     }
   }
 
-  removeHappen(id: string | undefined) {
+  async removeHappen(id: string | undefined) {
     if (!id) {
       return;
     }
     if (window.confirm('本当に削除しますか?')) {
       try {
-        deleteDoc(doc(db(), 'Users', this.props.user, 'timeline', id));
+        await deleteDoc(doc(db(), 'Users', this.props.user, 'timeline', id));
       }
       catch (e) {
-        alert('失敗しました\n' + e);
+        this.showError(e);
       }
     }
   }
@@ -245,7 +264,7 @@ class Timeline extends React.Component<Props, LocalState> {
       });
     }
     catch (e) {
-      alert('失敗しました\n' + e);
+      this.showError(e);
     }
     finally {
       this.setState({ openUpdate: false });

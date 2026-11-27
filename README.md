@@ -15,6 +15,9 @@ Firebase Hosting 開発サーバー(http://localhost:5000)と Vite 開発サー�
 `vite.config.ts` の `server.proxy` で `/__` を開発サーバーへ転送するため、アプリは
 `/__/firebase/init.json` から Firebase の設定を取得できます。
 
+開発サーバーが `No currently active project` で失敗する場合は `firebase use <project-id>` を実行してください。<br>
+その場合でも Vite は起動を続けますが、`/__/firebase/init.json` は取得できないため次節の `.env.local` が必要です。
+
 ### `npm run dev`
 
 Vite 開発サーバーのみ起動します。この方法で開発する場合は、次節の `.env.local` に Firebase の設定を書く必要があります。
@@ -66,4 +69,11 @@ VITE_FIREBASE_MEASUREMENT_ID=...
 - Firebase JS SDK 13（modular API）+ Cloud Firestore / Authentication
 - Redux 5 / react-redux 9 / typescript-fsa
 
-サインインは FirebaseUI をやめ、`firebase/auth` を使った自作の画面（Google サインイン、メール+パスワード）に置き換えています。
+### サインインについて
+
+FirebaseUI（最終更新 2023、firebase ^9/^10 専用）をやめ、`firebase/auth` を使った自作の画面に置き換えています。
+
+- Google サインインはポップアップを使い、ブロックされた場合はリダイレクトへ切り替えます（本番ドメインは Firebase コンソールの「承認済みドメイン」に登録してください）。
+- メールアドレス+パスワードでのサインイン・アカウント作成・パスワードリセット用のメール送信に対応しています。
+- Firebase のエラーコードは `src/errors.ts` で日本語の案内に変換し、対応していないコードは `コード: 元のメッセージ` 形式で表示します。詳細はコンソールに出力します。
+- Analytics の初期化に失敗してもアプリの起動は止まりません。Firebase の設定が取得できない場合のみ起動を中断し、その理由をページに表示します。

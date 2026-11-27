@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "start": "concurrently --kill-others -n 'firebase,dev' 'npm run emulator' 'npm run dev'",
+    "start": "concurrently -n 'firebase,dev' 'npm run emulator' 'npm run dev'",
     "emulator": "firebase emulators:start --only hosting",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
