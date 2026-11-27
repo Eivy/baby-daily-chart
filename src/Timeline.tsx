@@ -1,21 +1,13 @@
 import React from 'react';
 import { connect } from 'react-redux';
-import Chart from 'react-google-charts';
 import {
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
   TextField,
 } from '@mui/material';
-import { Delete, Edit } from '@mui/icons-material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { DatePicker, DateTimePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { jaJP } from '@mui/x-date-pickers/locales';
@@ -37,6 +29,7 @@ import { db } from './firebase';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
+import TimelineChart from './TimelineChart';
 
 type Props = State & Actions;
 
@@ -48,7 +41,8 @@ interface LocalState {
   datePickerOpen: boolean;
   open: boolean;
   openUpdate: boolean;
-  updateID: string;
+  /** 編集中の記録(バーに触れたときだけ作る作業用のコピー) */
+  editing: Happen | null;
   targetButton: ButtonSetting | null;
   targetBaby: string;
   memo: string | null;
@@ -65,6 +59,8 @@ class Timeline extends React.Component<Props, LocalState> {
     this.datePickerChanged = this.datePickerChanged.bind(this);
     this.openDatePicker = this.openDatePicker.bind(this);
     this.closeDatePicker = this.closeDatePicker.bind(this);
+    this.closeUpdate = this.closeUpdate.bind(this);
+    this.saveHappen = this.saveHappen.bind(this);
     const date = new Date();
     this.state = {
       babies: [],
@@ -74,7 +70,7 @@ class Timeline extends React.Component<Props, LocalState> {
       datePickerOpen: false,
       open: false,
       openUpdate: false,
-      updateID: '',
+      editing: null,
       targetButton: null,
       targetBaby: '',
       memo: null,
@@ -93,7 +89,7 @@ class Timeline extends React.Component<Props, LocalState> {
       snapshot.forEach((v) => buttons.push(Object.assign(v.data(), { ID: v.id }) as ButtonSetting));
       this.setState({ buttons });
     });
-    this.updateChart();
+    this.updateTimeline();
   }
 
   componentWillUnmount() {
@@ -104,7 +100,7 @@ class Timeline extends React.Component<Props, LocalState> {
 
   componentDidUpdate(_prev: Props, state: LocalState) {
     if (state.date !== this.state.date) {
-      this.updateChart();
+      this.updateTimeline();
     }
   }
 
@@ -119,7 +115,7 @@ class Timeline extends React.Component<Props, LocalState> {
     }
   }
 
-  updateChart() {
+  updateTimeline() {
     if (this.timelineSub) this.timelineSub();
     const user = doc(db(), 'Users', this.props.user);
     this.setState({ timeline: [] });
@@ -231,6 +227,32 @@ class Timeline extends React.Component<Props, LocalState> {
     this.setState({ datePickerOpen: false });
   }
 
+  openUpdate(happen: Happen) {
+    this.setState({ editing: Object.assign({}, happen), openUpdate: true });
+  }
+
+  closeUpdate() {
+    this.setState({ openUpdate: false, editing: null });
+  }
+
+  updateEdit(propName: 'Start' | 'End' | 'Memo', value: unknown) {
+    const editing = this.state.editing;
+    if (!editing) {
+      return;
+    }
+    if (value === null || value === undefined) {
+      // 日付がクリアされた場合は更新しない
+      return;
+    }
+    const next = Object.assign({}, editing);
+    if (propName === 'Memo') {
+      next.Memo = value as string;
+    } else {
+      next[propName] = value as Date;
+    }
+    this.setState({ editing: next });
+  }
+
   async removeHappen(id: string | undefined) {
     if (!id) {
       return;
@@ -238,6 +260,7 @@ class Timeline extends React.Component<Props, LocalState> {
     if (window.confirm('本当に削除しますか?')) {
       try {
         await deleteDoc(doc(db(), 'Users', this.props.user, 'timeline', id));
+        this.closeUpdate();
       }
       catch (e) {
         this.showError(e);
@@ -245,53 +268,32 @@ class Timeline extends React.Component<Props, LocalState> {
     }
   }
 
-  async updateHappen(id: string | undefined, propName: 'Start' | 'End' | 'Memo', value: unknown) {
-    if (!id) {
+  async saveHappen() {
+    const editing = this.state.editing;
+    if (!editing || !editing.ID) {
+      this.closeUpdate();
       return;
     }
     try {
-      const obj = this.state.timeline.find(t => t.ID === id);
-      if (!obj) return;
-      if (value === null || value === undefined) {
-        // 日付がクリアされた場合は更新しない
-        return;
-      }
-      switch (propName) {
-        case 'Start':
-          obj.Start = value as Date;
-          break;
-        case 'End':
-          obj.End = value as Date | '-';
-          break;
-        case 'Memo':
-          obj.Memo = value as string;
-          break;
-      }
-      await updateDoc(doc(db(), 'Users', this.props.user, 'timeline', id), {
-        Baby: obj.Baby,
-        Label: obj.Label,
-        Memo: obj.Memo,
-        Start: obj.Start,
-        End: obj.End,
+      await updateDoc(doc(db(), 'Users', this.props.user, 'timeline', editing.ID), {
+        Baby: editing.Baby,
+        Label: editing.Label,
+        Memo: editing.Memo,
+        Start: editing.Start,
+        End: editing.End,
       });
+      this.closeUpdate();
     }
     catch (e) {
       this.showError(e);
     }
-    finally {
-      this.setState({ openUpdate: false });
-    }
-  }
-
-  openUpdateMemo(id: string | undefined) {
-    this.setState({ updateID: id!, openUpdate: true });
   }
 
   render() {
     const date = this.state.date;
-    const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+    const editing = this.state.editing;
     return (
-      <div>
+      <div className="screen">
         <div id="buttons">
           {
             this.state.babies.map((b: Baby) => {
@@ -317,7 +319,6 @@ class Timeline extends React.Component<Props, LocalState> {
           }
         </div>
         <hr />
-        <div style={{ height: "3em" }}></div>
         <LocalizationProvider
           dateAdapter={AdapterDateFns}
           adapterLocale={ja}
@@ -353,63 +354,58 @@ class Timeline extends React.Component<Props, LocalState> {
               }}
             />
           </div>
-          <Chart
-            chartType="Timeline"
-            options={{ hAxis: { minValue: this.state.date, maxValue: tomorrow } }}
-            data={[
-              [{ type: 'string', id: 'Name' }, { type: 'string', id: 'Action' }, { type: 'string', role: 'tooltip' }, { type: 'date', id: 'Start' }, { type: 'date', id: 'End' }],
-              ...this.state.timeline.map(happen => [happen.Baby, happen.Label, happen.Memo, happen.Start, happen.End === '-' ? new Date() : happen.End])
-            ]}
+          <TimelineChart
+            happens={this.state.timeline}
+            date={date}
+            onSelect={(happen) => this.openUpdate(happen)}
           />
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>名前</TableCell>
-                <TableCell>ラベル</TableCell>
-                <TableCell>開始時間</TableCell>
-                <TableCell>終了時間</TableCell>
-                <TableCell>メモ</TableCell>
-                <TableCell>削除</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {
-                this.state.timeline.sort((i, j) => i.Start.getUTCDate() - j.Start.getUTCDate()).map(t => {
-                  return (
-                    <TableRow key={t.ID}>
-                      <TableCell>{t.Baby}</TableCell>
-                      <TableCell>{t.Label}</TableCell>
-                      <TableCell><DateTimePicker format="hh:mm a" value={t.Start} onChange={(date: Date | null) => this.updateHappen(t.ID, 'Start', date)} /></TableCell>
-                      <TableCell>{t.End === '-' ? '-' : <DateTimePicker format="hh:mm a" value={t.End} onChange={(date: Date | null) => this.updateHappen(t.ID, 'End', date)} />}</TableCell>
-                      <TableCell>{t.Memo}<IconButton onClick={() => this.openUpdateMemo(t.ID)}><Edit /></IconButton></TableCell>
-                      <TableCell><IconButton color="secondary" onClick={() => this.removeHappen(t.ID)}><Delete /></IconButton></TableCell>
-                    </TableRow>
-                  );
-                })
-              }
-            </TableBody>
-          </Table>
+          <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>
+            <DialogTitle>メモ</DialogTitle>
+            <DialogContent>
+              <TextField id="memo" onChange={(event) => this.updateMemo(event.target.value)} label="追加メモ" />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={(event) => this.NewHappen(event, this.state.targetButton!, this.state.targetBaby)} variant="contained" color="primary">保存</Button>
+              <Button onClick={() => this.setState({ open: false })} variant="contained">キャンセル</Button>
+            </DialogActions>
+          </Dialog>
+          <Dialog open={this.state.openUpdate} onClose={this.closeUpdate}>
+            <DialogTitle>{editing ? `${editing.Baby} ${editing.Label}` : '記録'}</DialogTitle>
+            <DialogContent>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.75em", minWidth: "14em" }}>
+                <DateTimePicker
+                  label="開始時間"
+                  format="hh:mm a"
+                  value={editing?.Start ?? null}
+                  onChange={(date: Date | null) => this.updateEdit('Start', date)}
+                />
+                {editing && editing.End === '-' &&
+                  <div>終了時間: 進行中(記録を終了するにはボタンを押してください)</div>
+                }
+                {editing && editing.End !== '-' &&
+                  <DateTimePicker
+                    label="終了時間"
+                    format="hh:mm a"
+                    value={editing.End}
+                    onChange={(date: Date | null) => this.updateEdit('End', date)}
+                  />
+                }
+                <TextField
+                  id="memo_update"
+                  label="メモ"
+                  value={editing?.Memo ?? ''}
+                  onChange={(event) => this.updateEdit('Memo', event.target.value)}
+                  multiline
+                />
+              </div>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={this.saveHappen} variant="contained" color="primary">保存</Button>
+              <Button onClick={() => this.removeHappen(editing?.ID)} variant="contained" color="secondary">削除</Button>
+              <Button onClick={this.closeUpdate} variant="contained">キャンセル</Button>
+            </DialogActions>
+          </Dialog>
         </LocalizationProvider>
-        <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>
-          <DialogTitle>メモ</DialogTitle>
-          <DialogContent>
-            <TextField id="memo" onChange={(event) => this.updateMemo(event.target.value)} label="追加メモ" />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={(event) => this.NewHappen(event, this.state.targetButton!, this.state.targetBaby)} variant="contained" color="primary">保存</Button>
-            <Button onClick={() => this.setState({ open: false })} variant="contained">キャンセル</Button>
-          </DialogActions>
-        </Dialog>
-        <Dialog open={this.state.openUpdate} onClose={() => this.setState({ open: false })}>
-          <DialogTitle>メモ</DialogTitle>
-          <DialogContent>
-            <TextField id="memo_update" onChange={(event) => this.updateMemo(event.target.value)} defaultValue={this.state.timeline.find(h => h.ID === this.state.updateID)?.Memo} label="追加メモ" />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => this.updateHappen(this.state.updateID, 'Memo', (document.getElementById('memo_update') as HTMLInputElement).value)} variant="contained" color="primary">保存</Button>
-            <Button onClick={() => this.setState({ openUpdate: false })} variant="contained">キャンセル</Button>
-          </DialogActions>
-        </Dialog>
       </div>
     );
   }

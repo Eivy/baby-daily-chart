@@ -1,0 +1,93 @@
+/* 画面の残り高さを使い切る(親の .screen が残りの高さを渡す) */
+.timeline {
+  display: flex;
+  flex: 1 1 auto;
+  /* timelineLayout.ts の MIN_TRACK_HEIGHT と揃える */
+  min-height: 240px;
+  /* 最後の時刻ラベルのための余白 */
+  padding-bottom: 1.4em;
+  margin-top: 0.5em;
+}
+
+/* 時刻の目盛り */
+.timeline-hours {
+  position: relative;
+  flex: none;
+  width: 3.6em;
+}
+
+.timeline-hour {
+  position: absolute;
+  left: 0.4em;
+  font-size: 0.75rem;
+  color: #666;
+}
+
+/* バーを置く軸 */
+.timeline-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  border-left: 1px solid #bbb;
+}
+
+.timeline-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #ddd;
+}
+
+.timeline-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid #e53935;
+  pointer-events: none;
+}
+
+/* 記録そのもの。触ると編集できる */
+.timeline-bar {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.15em 0.4em;
+  border: 1px solid;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.timeline-bar-running {
+  border-style: dashed;
+}
+
+.timeline-bar-title {
+  display: block;
+  max-width: 100%;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-bar-state {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+.timeline-bar-memo {
+  display: block;
+  max-width: 100%;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
