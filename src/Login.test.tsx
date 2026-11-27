@@ -2,8 +2,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FirebaseError } from 'firebase/app';
 import {
-  getRedirectResult,
-  onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
 } from 'firebase/auth';
@@ -18,9 +16,7 @@ vi.mock('./firebase', () => ({
 }));
 
 vi.mock('firebase/auth', () => ({
-  getRedirectResult: vi.fn(),
   GoogleAuthProvider: class GoogleAuthProvider { },
-  onAuthStateChanged: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithRedirect: vi.fn(),
 }));
@@ -38,8 +34,6 @@ function renderLogin() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => { });
-  vi.mocked(getRedirectResult).mockResolvedValue(null);
-  vi.mocked(onAuthStateChanged).mockReturnValue(() => { });
 });
 
 afterEach(() => {

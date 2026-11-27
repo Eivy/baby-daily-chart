@@ -8,6 +8,7 @@ export interface State {
 
 const initialState: State = {
   user: '',
+  // '' は Firebase が認証状態を確認し終えていない状態(App がログイン画面の代わりに spinner を見せる)
   screen: '',
 }
 

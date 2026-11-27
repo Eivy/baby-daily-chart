@@ -1,19 +1,16 @@
 import React from 'react';
 import { connect } from 'react-redux';
 import { Alert, Box, Button, Typography } from '@mui/material';
-import {
-  getRedirectResult,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-} from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { auth } from './firebase';
 import { errorCode, errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
 
-type Props = State & Actions;
+type Props = State & Actions & {
+  /** アプリ起動時にリダイレクトによるサインインで起きたエラー(App から渡される) */
+  redirectError?: string | null;
+};
 
 interface LocalState {
   error: string | null;
@@ -21,9 +18,8 @@ interface LocalState {
   busy: boolean;
 }
 
-/** Google の SSO だけでサインインする画面 */
+/** Google の SSO だけでサインインする画面(認証状態の監視は App が行う) */
 class Login extends React.Component<Props, LocalState> {
-  unsubscribe: (() => void) | undefined;
   mounted = false;
   state: LocalState = {
     error: null,
@@ -33,31 +29,10 @@ class Login extends React.Component<Props, LocalState> {
 
   componentDidMount() {
     this.mounted = true;
-    this.unsubscribe = onAuthStateChanged(auth(), (user) => {
-      if (user) {
-        const url = new URL(window.location.toString());
-        const id = url.searchParams.get("id");
-        if (id) {
-          this.props.updateUser(id);
-        } else {
-          this.props.updateUser(user.uid);
-        }
-        this.props.updateScreen('root');
-      } else {
-        this.props.updateUser('');
-        this.props.updateScreen('login');
-      }
-    });
-    // リダイレクトを使ったサインインの結果（失敗していればここで受け取る）
-    getRedirectResult(auth())
-      .catch((e: unknown) => {
-        this.showError(e);
-      });
   }
 
   componentWillUnmount() {
     this.mounted = false;
-    if (this.unsubscribe) this.unsubscribe();
   }
 
   showError(e: unknown) {
@@ -102,10 +77,12 @@ class Login extends React.Component<Props, LocalState> {
 
   render() {
     const { error, notice, busy } = this.state;
+    // ローカルのエラーを優先し、無ければ App から渡されたリダイレクトによるサインインのエラーを見せる
+    const message = error ?? this.props.redirectError ?? null;
     return (
       <Box sx={{ maxWidth: 400, mx: 'auto', p: 2 }}>
         <Typography variant="h6" sx={{ mb: 2 }}>サインイン</Typography>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {message && <Alert severity="error" sx={{ mb: 2 }}>{message}</Alert>}
         {notice && <Alert severity="info" sx={{ mb: 2 }}>{notice}</Alert>}
         <Button
           variant="contained"
