@@ -14,12 +14,12 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Typography,
 } from '@mui/material';
 import { Delete, Edit } from '@mui/icons-material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { DateTimePicker, LocalizationProvider, StaticDatePicker } from '@mui/x-date-pickers';
-import { format as formatDate } from 'date-fns';
+import { DatePicker, DateTimePicker, LocalizationProvider } from '@mui/x-date-pickers';
+import { jaJP } from '@mui/x-date-pickers/locales';
+import { ja } from 'date-fns/locale';
 import {
   addDoc,
   collection,
@@ -45,6 +45,7 @@ interface LocalState {
   buttons: ButtonSetting[];
   timeline: Happen[];
   date: Date;
+  datePickerOpen: boolean;
   open: boolean;
   openUpdate: boolean;
   updateID: string;
@@ -62,12 +63,15 @@ class Timeline extends React.Component<Props, LocalState> {
   constructor(props: Props) {
     super(props);
     this.datePickerChanged = this.datePickerChanged.bind(this);
+    this.openDatePicker = this.openDatePicker.bind(this);
+    this.closeDatePicker = this.closeDatePicker.bind(this);
     const date = new Date();
     this.state = {
       babies: [],
       buttons: [],
       timeline: [],
       date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
+      datePickerOpen: false,
       open: false,
       openUpdate: false,
       updateID: '',
@@ -219,6 +223,14 @@ class Timeline extends React.Component<Props, LocalState> {
     }
   }
 
+  openDatePicker() {
+    this.setState({ datePickerOpen: true });
+  }
+
+  closeDatePicker() {
+    this.setState({ datePickerOpen: false });
+  }
+
   async removeHappen(id: string | undefined) {
     if (!id) {
       return;
@@ -306,14 +318,41 @@ class Timeline extends React.Component<Props, LocalState> {
         </div>
         <hr />
         <div style={{ height: "3em" }}></div>
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <Typography variant="h6">{formatDate(this.state.date, 'yyyy/MM/dd')}</Typography>
-          <StaticDatePicker
-            orientation="portrait"
-            openTo="day"
-            value={this.state.date}
-            onChange={this.datePickerChanged}
-          />
+        <LocalizationProvider
+          dateAdapter={AdapterDateFns}
+          adapterLocale={ja}
+          localeText={jaJP.components.MuiLocalizationProvider.defaultProps.localeText}
+        >
+          <div
+            id="date"
+            style={{ display: "inline-block", cursor: "pointer" }}
+            onClick={() => {
+              // カレンダー表示中に内側でクリックした場合に開き直さないようにする
+              if (!this.state.datePickerOpen) {
+                this.openDatePicker();
+              }
+            }}
+          >
+            <DatePicker
+              openTo="day"
+              format="yyyy/MM/dd"
+              value={this.state.date}
+              open={this.state.datePickerOpen}
+              onOpen={this.openDatePicker}
+              onClose={this.closeDatePicker}
+              onChange={this.datePickerChanged}
+              closeOnSelect
+              slotProps={{
+                textField: {
+                  sx: {
+                    cursor: "pointer",
+                    "& .MuiPickersSectionList-root": { fontSize: "1.25rem" },
+                  },
+                },
+                actionBar: { actions: [] },
+              }}
+            />
+          </div>
           <Chart
             chartType="Timeline"
             options={{ hAxis: { minValue: this.state.date, maxValue: tomorrow } }}
