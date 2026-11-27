@@ -1,38 +1,61 @@
-import 'date-fns';
-import path from 'path';
 import React from 'react';
 import { connect } from 'react-redux';
 import Chart from 'react-google-charts';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { Delete, Edit } from '@mui/icons-material';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { DateTimePicker, LocalizationProvider, StaticDatePicker } from '@mui/x-date-pickers';
+import { format as formatDate } from 'date-fns';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  type DocumentData,
+  getDocs,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from './firebase';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
-import { Button, IconButton, TextField, Dialog, DialogActions, DialogTitle, DialogContent, Table, TableHead, TableBody, TableRow, TableCell } from '@material-ui/core';
-import { Delete, Edit } from '@material-ui/icons';
-import * as datepicker from '@material-ui/pickers';
-import DateFnsUtils from '@date-io/date-fns';
-import * as fire from 'firebase';
-
-declare var firebase: typeof fire;
 
 type Props = State & Actions;
 
 interface LocalState {
   babies: Baby[];
-  buttons: Button[];
+  buttons: ButtonSetting[];
   timeline: Happen[];
-  date: Date | null;
+  date: Date;
   open: boolean;
   openUpdate: boolean;
   updateID: string;
-  target_button: Button | null;
-  target_baby: string;
+  targetButton: ButtonSetting | null;
+  targetBaby: string;
   memo: string | null;
 }
 
 class Timeline extends React.Component<Props, LocalState> {
 
-  babySub: any; // () => void
-  buttonSub: any; // () => void
-  timelineSub: any; // () => void
+  babySub: (() => void) | undefined; // unsubscribe
+  buttonSub: (() => void) | undefined; // unsubscribe
+  timelineSub: (() => void) | undefined; // unsubscribe
 
   constructor(props: Props) {
     super(props);
@@ -46,23 +69,22 @@ class Timeline extends React.Component<Props, LocalState> {
       open: false,
       openUpdate: false,
       updateID: '',
-      target_button: null,
-      target_baby: '',
+      targetButton: null,
+      targetBaby: '',
       memo: null,
     };
   }
 
   componentDidMount() {
-    const firestore = firebase.firestore();
-    const doc = firestore.doc(path.join('Users', this.props.user));
-    this.babySub = doc.collection('baby').onSnapshot((snapshot) => {
-      let babies: Baby[] = [];
+    const user = doc(db(), 'Users', this.props.user);
+    this.babySub = onSnapshot(collection(user, 'baby'), (snapshot) => {
+      const babies: Baby[] = [];
       snapshot.forEach((v) => babies.push(Object.assign(v.data(), { ID: v.id }) as Baby));
       this.setState({ babies });
     });
-    this.buttonSub = doc.collection('button').onSnapshot((snapshot) => {
-      let buttons: Button[] = [];
-      snapshot.forEach((v) => buttons.push(Object.assign(v.data(), { ID: v.id }) as Button));
+    this.buttonSub = onSnapshot(collection(user, 'button'), (snapshot) => {
+      const buttons: ButtonSetting[] = [];
+      snapshot.forEach((v) => buttons.push(Object.assign(v.data(), { ID: v.id }) as ButtonSetting));
       this.setState({ buttons });
     });
     this.updateChart();
@@ -74,13 +96,13 @@ class Timeline extends React.Component<Props, LocalState> {
     if (this.timelineSub) this.timelineSub();
   }
 
-  componentDidUpdate(prev: Props, state: LocalState) {
+  componentDidUpdate(_prev: Props, state: LocalState) {
     if (state.date !== this.state.date) {
       this.updateChart();
     }
   }
 
-  toHappen(data: any, id?: string): Happen {
+  toHappen(data: DocumentData, id?: string): Happen {
     return {
       ID: id,
       Baby: data.Baby,
@@ -93,32 +115,36 @@ class Timeline extends React.Component<Props, LocalState> {
 
   updateChart() {
     if (this.timelineSub) this.timelineSub();
-    const firestore = firebase.firestore();
-    const doc = firestore.doc(path.join('Users', this.props.user));
+    const user = doc(db(), 'Users', this.props.user);
     this.setState({ timeline: [] });
-    const date = this.state.date!;
+    const date = this.state.date;
     const before_week = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 7);
     const after_week = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7);
     const date_end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
-    this.timelineSub = doc.collection('timeline').where('Start', '>=', before_week).where('Start', '<=', after_week).onSnapshot((snapshot) => {
+    const timelineQuery = query(
+      collection(user, 'timeline'),
+      where('Start', '>=', before_week),
+      where('Start', '<=', after_week),
+    );
+    this.timelineSub = onSnapshot(timelineQuery, (snapshot) => {
       let timeline: Happen[] = this.state.timeline;
       snapshot.docChanges().forEach((v) => {
-        let d = v.doc.data();
-        if (d.Start.toDate() > date_end || (d.End !== '-' && d.End.toDate() < date)) {
+        const d = v.doc.data();
+        if (!d || d.Start.toDate() > date_end || (d.End !== '-' && d.End.toDate() < date)) {
           return;
         }
         if (v.type === 'added') {
           if (!timeline.find((t) => t.ID === v.doc.id)) {
-            let o = this.toHappen(d);
+            const o = this.toHappen(d);
             o.ID = v.doc.id;
             timeline.push(o);
-            let map = new Map(timeline.map((d) => [d.ID, d]));
+            const map = new Map(timeline.map((d) => [d.ID, d]));
             timeline = Array.from(map.values());
           }
         }
         if (v.type === 'modified') {
           timeline = timeline.filter((t) => t.ID !== v.doc.id);
-          let o = this.toHappen(d);
+          const o = this.toHappen(d);
           o.ID = v.doc.id;
           timeline.push(o);
         }
@@ -130,30 +156,37 @@ class Timeline extends React.Component<Props, LocalState> {
     });
   }
 
-  async NewHappen(event: any, button: Button, baby: string) {
-    const target = (event.target as HTMLInputElement);
+  async NewHappen(event: React.MouseEvent<HTMLButtonElement>, button: ButtonSetting, baby: string) {
+    const target = event.currentTarget;
     target.disabled = true;
-    const exist = await firebase.firestore().collection(path.join('Users', this.props.user, 'timeline')).where('Baby', '==', baby).where('Label', '==', button.Name).where('End', '==', '-').get();
+    const timeline = collection(db(), 'Users', this.props.user, 'timeline');
+    const exist = await getDocs(query(
+      timeline,
+      where('Baby', '==', baby),
+      where('Label', '==', button.Name),
+      where('End', '==', '-'),
+    ));
     if (exist.empty && button.UseMemo && !this.state.memo) {
-      this.setState({ target_button: button, target_baby: baby, open: true });
+      target.disabled = false;
+      this.setState({ targetButton: button, targetBaby: baby, open: true });
       return;
     }
     try {
       if (button.IsDuration) {
         if (exist.empty) {
-          await firebase.firestore().collection(path.join('Users', this.props.user, 'timeline')).add({ Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: '-' });
+          await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: '-' });
         } else {
           exist.forEach(async (v) => {
-            await firebase.firestore().doc(path.join('Users', this.props.user, 'timeline', v.id)).update({ End: new Date() });
+            await updateDoc(doc(db(), 'Users', this.props.user, 'timeline', v.id), { End: new Date() });
           });
         }
       } else {
-        await firebase.firestore().collection(path.join('Users', this.props.user, 'timeline')).add({ Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: new Date() });
+        await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: new Date() });
       }
     }
     finally {
       target.disabled = false;
-      this.setState({ target_button: null, target_baby: '', memo: null, open: false });
+      this.setState({ targetButton: null, targetBaby: '', memo: null, open: false });
     }
   }
 
@@ -161,18 +194,19 @@ class Timeline extends React.Component<Props, LocalState> {
     this.setState({ memo });
   }
 
-  datePickerChanged(date: any) {
-    this.setState({ date });
+  datePickerChanged(date: Date | null) {
+    if (date) {
+      this.setState({ date });
+    }
   }
 
   removeHappen(id: string | undefined) {
-    const firestore = firebase.firestore();
     if (!id) {
       return;
     }
     if (window.confirm('本当に削除しますか?')) {
       try {
-        firestore.doc(path.join('Users', this.props.user, 'timeline', id!)).delete();
+        deleteDoc(doc(db(), 'Users', this.props.user, 'timeline', id));
       }
       catch (e) {
         alert('失敗しました\n' + e);
@@ -180,26 +214,35 @@ class Timeline extends React.Component<Props, LocalState> {
     }
   }
 
-  updateHappen(id: string | undefined, propName: 'Start' | 'End' | 'Memo', value: any) {
-    const firestore = firebase.firestore();
+  async updateHappen(id: string | undefined, propName: 'Start' | 'End' | 'Memo', value: unknown) {
     if (!id) {
       return;
     }
     try {
-      const obj = this.state.timeline!.find(t => t.ID === id);
+      const obj = this.state.timeline.find(t => t.ID === id);
       if (!obj) return;
+      if (value === null || value === undefined) {
+        // 日付がクリアされた場合は更新しない
+        return;
+      }
       switch (propName) {
         case 'Start':
-          obj.Start = value;
+          obj.Start = value as Date;
           break;
         case 'End':
-          obj.End = value;
+          obj.End = value as Date | '-';
           break;
         case 'Memo':
-          obj.Memo = value;
+          obj.Memo = value as string;
           break;
       }
-      firestore.doc(path.join('Users', this.props.user, 'timeline', id!)).update(obj);
+      await updateDoc(doc(db(), 'Users', this.props.user, 'timeline', id), {
+        Baby: obj.Baby,
+        Label: obj.Label,
+        Memo: obj.Memo,
+        Start: obj.Start,
+        End: obj.End,
+      });
     }
     catch (e) {
       alert('失敗しました\n' + e);
@@ -214,21 +257,21 @@ class Timeline extends React.Component<Props, LocalState> {
   }
 
   render() {
-    const date = this.state.date!;
+    const date = this.state.date;
     const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
     return (
       <div>
         <div id="buttons">
           {
-            this.state.babies?.map((b: Baby) => {
+            this.state.babies.map((b: Baby) => {
               return (
                 <div key={b.ID}>
                   <span>{b.Name}</span>
                   {
                     this.state.buttons.filter((v) => v.For === undefined || v.For === '' || v.For === b.ID).map((v) => {
-                      let color: 'default' | 'primary' = 'default';
+                      let color: 'inherit' | 'primary' = 'inherit';
                       if (v.IsDuration && this.state.timeline.filter((t) => t.Baby === b.Name && t.Label === v.Name && t.End === '-').length > 0) {
-                        color = 'primary';;
+                        color = 'primary';
                       }
                       return (
                         <Button variant="contained" key={v.ID} color={color} onClick={(event) => this.NewHappen(event, v, b.Name)}>
@@ -244,13 +287,12 @@ class Timeline extends React.Component<Props, LocalState> {
         </div>
         <hr />
         <div style={{ height: "3em" }}></div>
-        <datepicker.MuiPickersUtilsProvider utils={DateFnsUtils}>
-          <datepicker.DatePicker
-            autoOk
-            variant="inline"
-            format="yyyy/MM/dd"
-            openTo="date"
-            value={this.state.date!}
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <Typography variant="h6">{formatDate(this.state.date, 'yyyy/MM/dd')}</Typography>
+          <StaticDatePicker
+            orientation="portrait"
+            openTo="day"
+            value={this.state.date}
             onChange={this.datePickerChanged}
           />
           <Chart
@@ -258,7 +300,7 @@ class Timeline extends React.Component<Props, LocalState> {
             options={{ hAxis: { minValue: this.state.date, maxValue: tomorrow } }}
             data={[
               [{ type: 'string', id: 'Name' }, { type: 'string', id: 'Action' }, { type: 'string', role: 'tooltip' }, { type: 'date', id: 'Start' }, { type: 'date', id: 'End' }],
-              ...this.state.timeline?.map(happen => [happen.Baby, happen.Label, happen.Memo, happen.Start, happen.End === '-' ? new Date() : happen.End])
+              ...this.state.timeline.map(happen => [happen.Baby, happen.Label, happen.Memo, happen.Start, happen.End === '-' ? new Date() : happen.End])
             ]}
           />
           <Table size="small">
@@ -274,39 +316,39 @@ class Timeline extends React.Component<Props, LocalState> {
             </TableHead>
             <TableBody>
               {
-                this.state.timeline?.sort((i, j) => i.Start.getUTCDate() - j.Start.getUTCDate()).map(t => {
+                this.state.timeline.sort((i, j) => i.Start.getUTCDate() - j.Start.getUTCDate()).map(t => {
                   return (
-                    <TableRow key={t.ID} >
+                    <TableRow key={t.ID}>
                       <TableCell>{t.Baby}</TableCell>
                       <TableCell>{t.Label}</TableCell>
-                      <TableCell><datepicker.DateTimePicker format="hh:mm a" value={t.Start} onChange={(date: Date | null) => this.updateHappen(t.ID, 'Start', date)} /></TableCell>
-                      <TableCell>{t.End === '-' ? '-' : <datepicker.DateTimePicker format="hh:mm a" value={t.End} onChange={(date: Date | null) => this.updateHappen(t.ID, 'End', date)} />}</TableCell>
-                      <TableCell>{t.Memo}<IconButton onClick={(e) => this.openUpdateMemo(t.ID)}><Edit /></IconButton></TableCell>
-                      <TableCell><IconButton color="secondary" onClick={() => this.removeHappen(t.ID)} ><Delete /></IconButton></TableCell>
+                      <TableCell><DateTimePicker format="hh:mm a" value={t.Start} onChange={(date: Date | null) => this.updateHappen(t.ID, 'Start', date)} /></TableCell>
+                      <TableCell>{t.End === '-' ? '-' : <DateTimePicker format="hh:mm a" value={t.End} onChange={(date: Date | null) => this.updateHappen(t.ID, 'End', date)} />}</TableCell>
+                      <TableCell>{t.Memo}<IconButton onClick={() => this.openUpdateMemo(t.ID)}><Edit /></IconButton></TableCell>
+                      <TableCell><IconButton color="secondary" onClick={() => this.removeHappen(t.ID)}><Delete /></IconButton></TableCell>
                     </TableRow>
                   );
                 })
               }
             </TableBody>
           </Table>
-        </datepicker.MuiPickersUtilsProvider>
+        </LocalizationProvider>
         <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>
           <DialogTitle>メモ</DialogTitle>
           <DialogContent>
             <TextField id="memo" onChange={(event) => this.updateMemo(event.target.value)} label="追加メモ" />
           </DialogContent>
           <DialogActions>
-            <Button onClick={(event) => this.NewHappen(event, this.state.target_button!, this.state.target_baby)} variant="contained" color="primary">保存</Button>
+            <Button onClick={(event) => this.NewHappen(event, this.state.targetButton!, this.state.targetBaby)} variant="contained" color="primary">保存</Button>
             <Button onClick={() => this.setState({ open: false })} variant="contained">キャンセル</Button>
           </DialogActions>
         </Dialog>
         <Dialog open={this.state.openUpdate} onClose={() => this.setState({ open: false })}>
           <DialogTitle>メモ</DialogTitle>
           <DialogContent>
-            <TextField id="memo_update" onChange={(event) => this.updateMemo(event.target.value)} defaultValue={this.state.timeline!.find(h => h.ID === this.state.updateID)?.Memo} label="追加メモ" />
+            <TextField id="memo_update" onChange={(event) => this.updateMemo(event.target.value)} defaultValue={this.state.timeline.find(h => h.ID === this.state.updateID)?.Memo} label="追加メモ" />
           </DialogContent>
           <DialogActions>
-            <Button onClick={(event) => this.updateHappen(this.state.updateID, 'Memo', (document.getElementById('memo_update') as HTMLInputElement).value)} variant="contained" color="primary">保存</Button>
+            <Button onClick={() => this.updateHappen(this.state.updateID, 'Memo', (document.getElementById('memo_update') as HTMLInputElement).value)} variant="contained" color="primary">保存</Button>
             <Button onClick={() => this.setState({ openUpdate: false })} variant="contained">キャンセル</Button>
           </DialogActions>
         </Dialog>

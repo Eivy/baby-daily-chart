@@ -11,14 +11,14 @@ type Props = State & Actions;
 
 const App: React.FC<Props> = React.memo((props) => {
   return (
-    <div id='main' className="App mdl-layout mdl-js-layout mdl-layout--fixed-header">
-        <Header />
-        <main className="mdl-layout__content">
+    <div id='main' className="App">
+      <Header />
+      <main>
         {
           props.screen === 'root' ? <Timeline /> :
           props.screen === 'config' ? <Config /> : <Login />
         }
-        </main>
+      </main>
     </div>
   );
 });

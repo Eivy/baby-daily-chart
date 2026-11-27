@@ -8,7 +8,7 @@ export interface Actions {
   updateScreen: (v: string) => Action<string>;
 }
 
-export function mapDispatchToProps(dispatch: Dispatch<Action<any>>) {
+export function mapDispatchToProps(dispatch: Dispatch<Action<unknown>>) {
   return {
     updateUser: (v: string) => dispatch(actions.updateUser(v)),
     updateScreen: (v: string) => dispatch(actions.updateScreen(v)),

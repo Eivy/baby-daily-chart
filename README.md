@@ -2,47 +2,68 @@
 
 Log baby activities and show timeline on firebase hosting.
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+## 必要環境
+
+- Node.js 20.19 以上（Vite 8 / Vitest 5 の動作要件）
+- Firebase プロジェクト（`firebase use <project-id>` で `.firebaserc` に設定しておく）
 
 ## Available Scripts
 
-In the project directory, you can run:
-
 ### `npm start`
 
-Runs the app in the development mode.<br />
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+Firebase Hosting 開発サーバー(http://localhost:5000)と Vite 開発サーバー(http://localhost:5173)を同時に起動します。<br>
+`vite.config.ts` の `server.proxy` で `/__` を開発サーバーへ転送するため、アプリは
+`/__/firebase/init.json` から Firebase の設定を取得できます。
 
-The page will reload if you make edits.<br />
-You will also see any lint errors in the console.
+### `npm run dev`
 
-### `npm test`
+Vite 開発サーバーのみ起動します。この方法で開発する場合は、次節の `.env.local` に Firebase の設定を書く必要があります。
 
-Launches the test runner in the interactive watch mode.<br />
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### `npm run emulator`
+
+Firebase Hosting 開発サーバーのみ起動します。
 
 ### `npm run build`
 
-Builds the app for production to the `build` folder.<br />
-It correctly bundles React in production mode and optimizes the build for the best performance.
+型チェック(`tsc -b`)してから Vite で `build/` にバンドルします。<br>
+`firebase.json` の `hosting.public` が `build` になっているため、`firebase deploy --only hosting` でそのまま公開できます。
 
-The build is minified and the filenames include the hashes.<br />
-Your app is ready to be deployed!
+### `npm run preview`
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+ビルド済みの成果物をローカルで確認します。
 
-### `npm run eject`
+### `npm test` / `npm run test:watch`
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+Vitest でテストを実行します（`src/*.test.ts(x)`、jsdom 環境）。
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+### `npm run lint`
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+ESLint(flat config)で検査します。
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+## Firebase の設定
 
-## Learn More
+本番の Firebase Hosting、および `npm run emulator` を使った開発では、
+Firebase Hosting が `/__/firebase/init.json` で設定を配信するためコード側に設定は不要です
+(`src/firebase.ts` が自動で読み込みます)。
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+開発サーバーを起動しない場合は `.env.local` に設定してください:
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_STORAGE_BUCKET=...
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+VITE_FIREBASE_MEASUREMENT_ID=...
+```
+
+## 技術スタック
+
+- Vite 8 / Vitest 5（Create React App から移行）
+- React 19 / TypeScript 5.9
+- MUI v9（`@mui/material`, `@mui/icons-material`）+ `@mui/x-date-pickers`（日付ピッカー）
+- Firebase JS SDK 13（modular API）+ Cloud Firestore / Authentication
+- Redux 5 / react-redux 9 / typescript-fsa
+
+サインインは FirebaseUI をやめ、`firebase/auth` を使った自作の画面（Google サインイン、メール+パスワード）に置き換えています。

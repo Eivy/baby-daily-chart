@@ -5,11 +5,13 @@
 /.pnp
 .pnp.js
 
+# build
+/build
+/dist
+.vite/
+
 # testing
 /coverage
-
-# production
-/build
 
 # misc
 .DS_Store

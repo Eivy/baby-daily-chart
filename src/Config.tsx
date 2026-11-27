@@ -1,35 +1,57 @@
-/// <reference path="./schema.d.ts" />
-import * as React from 'react';
+import React from 'react';
 import { connect } from 'react-redux';
-import path from 'path';
+import {
+  Button,
+  Checkbox,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  FormControlLabel,
+  IconButton,
+  InputLabel,
+  NativeSelect,
+  TextField,
+  Tooltip,
+} from '@mui/material';
+import { Add, Delete, Settings } from '@mui/icons-material';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from './firebase';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
-import { Button, IconButton, Checkbox, TextField, Chip, Tooltip, Dialog, DialogActions, DialogTitle, DialogContent, FormControl, FormControlLabel, NativeSelect, InputLabel, Typography } from '@material-ui/core';
-import { Add, Delete, Settings } from '@material-ui/icons';
-import * as fire from 'firebase';
-
-declare var firebase: typeof fire;
 
 type Props = State & Actions;
 
 interface LocalState {
   babies: Baby[];
-  buttons: Button[];
+  buttons: ButtonSetting[];
   newBabyName: string;
   addNewCoop: string;
   targetBaby: Baby | undefined;
-  targetButton: Button | undefined;
+  targetButton: ButtonSetting | undefined;
   open: boolean;
   uids: string[];
-  physbtn: any;
+  physbtn: Record<string, string>;
 }
 
 class Config extends React.Component<Props, LocalState> {
 
-  babySub: any; // () => void
-  buttonSub: any; // () => void
-  permittedSub: any; // () => void
-  physbtnSub: any;
+  babySub: (() => void) | undefined; // unsubscribe
+  buttonSub: (() => void) | undefined; // unsubscribe
+  permittedSub: (() => void) | undefined; // unsubscribe
+  physbtnSub: (() => void) | undefined; // unsubscribe
 
   constructor(props: Props) {
     super(props);
@@ -54,30 +76,28 @@ class Config extends React.Component<Props, LocalState> {
   }
 
   componentDidMount() {
-    const firestore = firebase.firestore();
-    const doc = firestore.doc(path.join('Users', this.props.user));
-    this.babySub = doc.collection('baby').onSnapshot((snapshot) => {
-      let babies: Baby[] = [];
+    const user = doc(db(), 'Users', this.props.user);
+    this.babySub = onSnapshot(collection(user, 'baby'), (snapshot) => {
+      const babies: Baby[] = [];
       snapshot.forEach((v) => {
         babies.push(Object.assign(v.data(), { ID: v.id }) as Baby);
       });
       this.setState({ babies: babies });
     });
-    this.buttonSub = doc.collection('button').onSnapshot((snapshot) => {
-      let buttons: Button[] = [];
+    this.buttonSub = onSnapshot(collection(user, 'button'), (snapshot) => {
+      const buttons: ButtonSetting[] = [];
       snapshot.forEach((v) => {
-        buttons.push(Object.assign(v.data(), { ID: v.id }) as Button);
+        buttons.push(Object.assign(v.data(), { ID: v.id }) as ButtonSetting);
       });
       this.setState({ buttons });
     });
-    let config = doc.collection('config');
-    this.permittedSub = config.doc('permitted').onSnapshot((snapshot) => {
-      let permitted: string[] = [];
-      permitted = snapshot.data()!.users as string[];
-      this.setState({ uids: permitted })
+    const config = collection(user, 'config');
+    this.permittedSub = onSnapshot(doc(config, 'permitted'), (snapshot) => {
+      const permitted = snapshot.data()?.users as string[] | undefined;
+      this.setState({ uids: permitted ?? [] });
     });
-    this.physbtnSub = config.doc('PhysBtn').onSnapshot((snapshot) => {
-      this.setState({ physbtn: snapshot.data() })
+    this.physbtnSub = onSnapshot(doc(config, 'PhysBtn'), (snapshot) => {
+      this.setState({ physbtn: snapshot.data() ?? {} });
     });
   }
 
@@ -96,37 +116,37 @@ class Config extends React.Component<Props, LocalState> {
     this.setState({ addNewCoop: event.target.value });
   }
 
-  addBaby(event: React.MouseEvent<HTMLElement>) {
+  addBaby() {
     if (this.state.newBabyName === "") return;
-    firebase.firestore().collection(path.join('Users', this.props.user, 'baby')).add({ Name: this.state.newBabyName } as Baby)
+    addDoc(collection(db(), 'Users', this.props.user, 'baby'), { Name: this.state.newBabyName })
       .then(() => this.setState({ newBabyName: '' }));
   }
 
   addButton(baby?: string) {
     if (baby) {
-      this.setState({ targetButton: { For: baby } as Button });
+      this.setState({ targetButton: { For: baby } as ButtonSetting });
     } else {
-      this.setState({ targetButton: {} as Button });
+      this.setState({ targetButton: {} as ButtonSetting });
     }
     this.setState({ open: true });
   }
 
   updateButton() {
     if (this.state.targetButton?.ID) {
-      firebase.firestore().doc(path.join('Users', this.props.user, 'button', this.state.targetButton.ID)).set(this.state.targetButton);
+      setDoc(doc(db(), 'Users', this.props.user, 'button', this.state.targetButton.ID), this.state.targetButton);
     } else {
-      firebase.firestore().collection(path.join('Users', this.props.user, 'button')).add(this.state.targetButton!);
+      addDoc(collection(db(), 'Users', this.props.user, 'button'), this.state.targetButton!);
     }
     this.setState({ open: false });
   }
 
   removeBaby(baby: Baby) {
     if (window.confirm('本当に削除しますか?')) {
-      firebase.firestore().doc(path.join('Users', this.props.user, 'baby', baby.ID)).delete();
-      firebase.firestore().collection(path.join('Users', this.props.user, 'button')).where('For', '==', baby.ID).get()
+      deleteDoc(doc(db(), 'Users', this.props.user, 'baby', baby.ID));
+      getDocs(query(collection(db(), 'Users', this.props.user, 'button'), where('For', '==', baby.ID)))
         .then((snap) => {
           snap.forEach((v) => {
-            firebase.firestore().doc(path.join('Users', this.props.user, 'button', v.id)).delete();
+            deleteDoc(doc(db(), 'Users', this.props.user, 'button', v.id));
           });
         });
     }
@@ -134,8 +154,8 @@ class Config extends React.Component<Props, LocalState> {
 
   removeButton() {
     if (window.confirm('本当に削除しますか?')) {
-      const button = Object.assign(this.state.targetButton, {});
-      firebase.firestore().doc(path.join('Users', this.props.user, 'button', button.ID)).delete();
+      const button = this.state.targetButton!;
+      deleteDoc(doc(db(), 'Users', this.props.user, 'button', button.ID));
       this.setState({ open: false });
     }
   }
@@ -158,49 +178,49 @@ class Config extends React.Component<Props, LocalState> {
   async permitUser() {
     const uids = Array.from(this.state.uids);
     uids.push(this.state.addNewCoop);
-    await firebase.firestore().collection(path.join('Users', this.props.user, 'config')).doc('permitted').set({ users: uids });
+    await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
     this.setState({ addNewCoop: '' });
   }
 
   async removePermitted(uid: string) {
     const uids = Array.from(this.state.uids);
     uids.splice(uids.indexOf(uid), 1);
-    await firebase.firestore().collection(path.join('Users', this.props.user, 'config')).doc('permitted').set({ users: uids });
+    await setDoc(doc(db(), 'Users', this.props.user, 'config', 'permitted'), { users: uids });
   }
 
-  async updatePhysbtn(k: number, id: string) {
-    const v = Object.assign({}, this.state.physbtn);
+  updatePhysbtn(k: number, id: string) {
+    const v = { ...this.state.physbtn };
     v["b" + k] = id;
-    firebase.firestore().doc(path.join('Users', this.props.user, 'config', 'PhysBtn')).set(v)
+    setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
   }
 
-  async updatePhysbtnBaby(k: number, id: string) {
-    const v = Object.assign({}, this.state.physbtn);
+  updatePhysbtnBaby(k: number, id: string) {
+    const v = { ...this.state.physbtn };
     v["a" + k] = id;
-    firebase.firestore().doc(path.join('Users', this.props.user, 'config', 'PhysBtn')).set(v)
+    setDoc(doc(db(), 'Users', this.props.user, 'config', 'PhysBtn'), v);
   }
 
-  openDialog(b: Button, baby: Baby | undefined) {
-    this.setState({ targetButton: b });
+  openDialog(button: ButtonSetting, baby: Baby | undefined) {
+    this.setState({ targetButton: button });
     this.setState({ targetBaby: baby });
     this.setState({ open: true });
   }
 
   render() {
-    const babies = this.state.babies.map((b) => {
-      const buttons = this.state.buttons.filter(v => v.For === b.ID).map((v) => {
+    const babies = this.state.babies.map((baby) => {
+      const buttons = this.state.buttons.filter(v => v.For === baby.ID).map((button) => {
         return (
-          <Chip key={b.ID + v.Name} variant="outlined" label={v.Name} onClick={() => this.openDialog(v, b)} icon={<Settings />} />
+          <Chip key={baby.ID + button.Name} variant="outlined" label={button.Name} onClick={() => this.openDialog(button, baby)} icon={<Settings />} />
         );
       })
       return (
-        <div key={b.ID}>
+        <div key={baby.ID}>
           <div>
-            {b.Name}
-            <Tooltip title={`${b.Name}を削除`}>
-              <IconButton onClick={(event) => this.removeBaby(b)}><Delete /></IconButton>
+            {baby.Name}
+            <Tooltip title={`${baby.Name}を削除`}>
+              <IconButton onClick={() => this.removeBaby(baby)}><Delete /></IconButton>
             </Tooltip>
-            <Button onClick={(event) => this.addButton(b.ID)} color="primary" variant="contained">{`${b.Name}専用のボタンを追加`}</Button>
+            <Button onClick={() => this.addButton(baby.ID)} color="primary" variant="contained">{`${baby.Name}専用のボタンを追加`}</Button>
             {buttons}
           </div>
         </div>
@@ -213,13 +233,13 @@ class Config extends React.Component<Props, LocalState> {
           <div><span>あなたのID:</span> <span>{this.props.user}</span></div>
           <div><span>あなたのページへのリンクは</span> <a href={"/?id=" + this.props.user}>こちら</a></div>
           <TextField id="new_coop" value={this.state.addNewCoop} onChange={this.changeNewCoop} label="共有する人のID" />
-          <IconButton onClick={(event) => this.permitUser()}><Add /></IconButton>
+          <IconButton onClick={() => this.permitUser()}><Add /></IconButton>
           {
-            this.state.uids.map((v) => {
+            this.state.uids.map((uid) => {
               return (
-                <div key={v} >
-                  <span>{v}</span>
-                  <IconButton onClick={(event) => this.removePermitted(v)}><Delete /></IconButton>
+                <div key={uid}>
+                  <span>{uid}</span>
+                  <IconButton onClick={() => this.removePermitted(uid)}><Delete /></IconButton>
                 </div>
               );
             })
@@ -232,28 +252,30 @@ class Config extends React.Component<Props, LocalState> {
           {babies}
           <Button onClick={() => this.addButton()} color="primary" variant="contained">全員にボタンを追加</Button>
           {
-            this.state.buttons.filter((v) => v.For === undefined || v.For === '').map((v) => {
-              return (<Chip key={v.ID} variant="outlined" label={v.Name} onClick={() => this.openDialog(v, undefined)} icon={<Settings />} />);
+            this.state.buttons.filter((v) => v.For === undefined || v.For === '').map((button) => {
+              return (<Chip key={button.ID} variant="outlined" label={button.Name} onClick={() => this.openDialog(button, undefined)} icon={<Settings />} />);
             })
           }
         </div>
         <h2>物理ボタン</h2>
         <div>
           {
-            [1, 2, 3].map((v) => {
+            [1, 2, 3].map((k) => {
+              const babyID = this.state.physbtn[`a${k}`] ?? '';
+              const buttonID = this.state.physbtn[`b${k}`] ?? '';
               return (
-                <div style={{ margin: "2em 0 2em 0" }}>
-                  {v}番
+                <div key={k} style={{ margin: "2em 0 2em 0" }}>
+                  {k}番
                   <FormControl>
                     <InputLabel>赤ちゃん</InputLabel>
                     <NativeSelect
-                      value={this.state.physbtn && Object.prototype.hasOwnProperty.call(this.state.physbtn, "a" + v) ? this.state.physbtn["a" + v] : null}
-                      onChange={(e) => { this.updatePhysbtnBaby(v, e.target.value as string) }}
+                      value={babyID}
+                      onChange={(e) => { this.updatePhysbtnBaby(k, e.target.value as string) }}
                     >
-                      <option aria-label="未設定" />
+                      <option value="" aria-label="未設定" />
                       {
-                        this.state.babies.map((v) => {
-                          return (<option value={v.ID}>{v.Name}</option>);
+                        this.state.babies.map((baby) => {
+                          return (<option key={baby.ID} value={baby.ID}>{baby.Name}</option>);
                         })
                       }
                     </NativeSelect>
@@ -261,13 +283,13 @@ class Config extends React.Component<Props, LocalState> {
                   <FormControl>
                     <InputLabel>ボタン</InputLabel>
                     <NativeSelect
-                      value={this.state.physbtn && Object.prototype.hasOwnProperty.call(this.state.physbtn, "b" + v) ? this.state.physbtn["b" + v] : null}
-                      onChange={(e) => { this.updatePhysbtn(v, e.target.value as string) }}
+                      value={buttonID}
+                      onChange={(e) => { this.updatePhysbtn(k, e.target.value as string) }}
                     >
-                      <option aria-label="未設定" />
+                      <option value="" aria-label="未設定" />
                       {
-                        this.state.buttons.filter((b) => b.For === undefined || b.For === this.state.physbtn["a" + v]).map((v) => {
-                          return (<option value={v.ID}>{v.Name}</option>);
+                        this.state.buttons.filter((button) => button.For === undefined || button.For === babyID).map((button) => {
+                          return (<option key={button.ID} value={button.ID}>{button.Name}</option>);
                         })
                       }
                     </NativeSelect>
@@ -279,22 +301,22 @@ class Config extends React.Component<Props, LocalState> {
         </div>
         <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>
           <DialogTitle>
-            <TextField id="new_button" value={this.state.targetButton && this.state.targetButton.Name} onChange={(event) => this.updateName(event.target.value)} label="ボタンのラベル" />
+            <TextField id="new_button" value={this.state.targetButton?.Name ?? ''} onChange={(event) => this.updateName(event.target.value)} label="ボタンのラベル" />
           </DialogTitle>
           <DialogContent>
             <FormControlLabel
               label="期間を記録"
-              control={<Checkbox id={"is_duration_" + this.state.targetButton?.Name} checked={this.state.targetButton?.IsDuration} onChange={(event) => this.updateDuration(event.target.checked)} />}
+              control={<Checkbox id={"is_duration_" + this.state.targetButton?.Name} checked={!!this.state.targetButton?.IsDuration} onChange={(event) => this.updateDuration(event.target.checked)} />}
             />
             <FormControlLabel
               label="追加メモ"
-              control={<Checkbox id={"is_duration_" + this.state.targetButton?.Name} checked={this.state.targetButton?.UseMemo} onChange={(event) => this.updateMemo(event.target.checked)} />}
+              control={<Checkbox id={"use_memo_" + this.state.targetButton?.Name} checked={!!this.state.targetButton?.UseMemo} onChange={(event) => this.updateMemo(event.target.checked)} />}
             />
           </DialogContent>
           <DialogActions>
             <Button onClick={() => this.updateButton()} variant="contained" color="primary">保存</Button>
             <Button onClick={() => this.setState({ open: false })} variant="contained">キャンセル</Button>
-            {this.state.targetButton && this.state.targetButton!.ID &&
+            {this.state.targetButton?.ID &&
               <Button onClick={() => this.removeButton()} variant="contained" color="secondary">削除</Button>
             }
           </DialogActions>
