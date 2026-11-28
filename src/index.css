@@ -13,7 +13,7 @@
   --timeline-hour: #666;
   --timeline-axis: #bbb;
   --timeline-tick: #ddd;
-  /* 「今」の線と 1 週間表示の今日の見出し */
+  /* 「今」の線と複数日表示の今日の見出し */
   --timeline-now: #e53935;
 
   /* 記録バーの色相は赤ちゃんの名前から決まり(TimelineChart.tsx の --bar-hue)、

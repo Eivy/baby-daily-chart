@@ -95,7 +95,24 @@ describe('Timeline', () => {
     expect(readRangeStart()).toEqual(new Date(selectedDay.getFullYear(), selectedDay.getMonth(), selectedDay.getDate() - 13));
   });
 
-  it('タイムラインをスワイプすると 1 日表示は 1 日ぶん、1 週間表示は 1 週間ぶん移動する', async () => {
+  it('表示範囲の select で 3 日表示に切り替えると 3 日ぶんを並べる', async () => {
+    renderTimeline();
+    // 1 日表示の読み出し範囲(選択した日の 1 週間前)から選択した日を戻す
+    const selectedDay = shiftDay(readRangeStart(), 7);
+    const threeStart = shiftDay(selectedDay, -2);
+    await userEvent.click(screen.getByRole('combobox', { name: '表示範囲' }));
+    await userEvent.click(await screen.findByRole('option', { name: '3日' }));
+
+    // 3 日表示: 選択した日を含む直近 3 日ぶんを横に並べる
+    const heads = screen.getAllByText(/^\d+\/\d+/);
+    expect(heads).toHaveLength(3);
+    expect(heads[0].textContent).toMatch(new RegExp(`^${format(threeStart, 'M/d')}`));
+    expect(heads[2].textContent).toMatch(new RegExp(`^${format(selectedDay, 'M/d')}`));
+    // 選択した日を最終日とする 3 日ぶんを読む(前後の余白は 1 週間ぶん)
+    expect(readRangeStart()).toEqual(shiftDay(threeStart, -7));
+  });
+
+  it('タイムラインをスワイプすると表示範囲(1 日・3 日・1 週間)ぶん移動する', async () => {
     const { container } = renderTimeline();
     const timeline = container.querySelector('.timeline') as HTMLElement;
 
@@ -106,6 +123,15 @@ describe('Timeline', () => {
     swipe(timeline, -SWIPE_MIN_DX);
     swipe(timeline, -SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(shiftDay(selectedDay, 1 - 7));
+
+    // 3 日表示: 3 日ぶん動く
+    await userEvent.click(screen.getByRole('combobox', { name: '表示範囲' }));
+    await userEvent.click(await screen.findByRole('option', { name: '3日' }));
+    const threeReadFrom = readRangeStart();
+    swipe(timeline, -SWIPE_MIN_DX);
+    expect(readRangeStart()).toEqual(shiftDay(threeReadFrom, 3));
+    swipe(timeline, SWIPE_MIN_DX);
+    expect(readRangeStart()).toEqual(threeReadFrom);
 
     // 1 週間表示: 週単位で動く
     await userEvent.click(screen.getByRole('combobox', { name: '表示範囲' }));

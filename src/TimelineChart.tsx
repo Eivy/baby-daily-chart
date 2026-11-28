@@ -16,7 +16,7 @@ import './TimelineChart.css';
 interface Props {
   happens: Happen[];
   date: Date;
-  /** 表示範囲の広さ(1 日 / 1 週間)。1 週間表示は日を横に並べる */
+  /** 表示範囲の広さ(1 日 / 3 日 / 1 週間)。3 日と 1 週間表示は日を横に並べる */
   span?: TimelineSpan;
   /** バーに触れたときに編集を開く */
   onSelect: (happen: Happen) => void;
@@ -44,9 +44,9 @@ function barColor(baby: string): React.CSSProperties {
   return { '--bar-hue': hueFor(baby) } as React.CSSProperties;
 }
 
-/** 1 週間表示では日付も含めて出す(列の境界で切り詰めたバーの元になった時刻を見る) */
+/** 複数日表示では日付も含めて出す(列の境界で切り詰めたバーの元になった時刻を見る) */
 function timeFormat(span: TimelineSpan): string {
-  return span === 'week' ? 'M/d HH:mm' : 'HH:mm';
+  return span === 'day' ? 'HH:mm' : 'M/d HH:mm';
 }
 
 function describe(happen: Happen, now: Date, span: TimelineSpan): string {
@@ -55,7 +55,7 @@ function describe(happen: Happen, now: Date, span: TimelineSpan): string {
   return `${happen.Baby} ${happen.Label} ${format(happen.Start, fmt)}〜${end}${happen.Memo ? `\n${happen.Memo}` : ''}`;
 }
 
-/** 1 週間表示の列見出し */
+/** 複数日表示の列見出し */
 function dayLabel(day: Date): string {
   return format(day, 'M/d EEE', { locale: ja });
 }
@@ -76,7 +76,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
 
   useLayoutEffect(() => {
     // 画面の残り高さを実測して、縦の目盛りをそこへ引き伸ばす
-    // (時刻の目盛り欄はトラックと同じ高さになるので、そこを測れば 1 日表示でも 1 週間表示でも使える)
+    // (時刻の目盛り欄はトラックと同じ高さになるので、そこを測れば 1 日表示でも複数日表示でも使える)
     const hours = hoursRef.current;
     if (!hours) {
       return;
@@ -94,13 +94,13 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   }, []);
 
   const trackHeight = Math.max(height ?? measured, MIN_TRACK_HEIGHT);
-  // 1 日表示はイベントに合わせてズームした 1 本、1 週間表示は各日 24 時間の列を日付順に並べる
+  // 1 日表示はイベントに合わせてズームした 1 本、3 日と 1 週間表示は各日 24 時間の列を日付順に並べる
   const columns = useMemo(() => {
-    const days: TimelineDay[] = span === 'week' ? timelineDays(happens, date, now) : [dayColumn(happens, date, now)];
+    const days: TimelineDay[] = span === 'day' ? [dayColumn(happens, date, now)] : timelineDays(happens, date, now, span);
     return days.map((day) => ({ day, bars: layoutHappens(day.happens, day.range, now, trackHeight) }));
   }, [happens, date, now, span, trackHeight]);
   const ticks = useMemo(() => timelineTicks(columns[0].day.range), [columns]);
-  const isWeek = span === 'week';
+  const isMultiDay = span !== 'day';
 
   // 触れてから横に動かす = 前の/次の表示範囲へ移動するスワイプ。バーを選択する操作と区別する
   const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -135,14 +135,14 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
 
   return (
     <div
-      className={`timeline${isWeek ? ' timeline-week' : ''}`}
+      className={`timeline${isMultiDay ? ' timeline-days' : ''}`}
       onPointerDown={pointerDown}
       onPointerUp={pointerUp}
       onPointerCancel={pointerCancel}
       onClickCapture={swallowSwipeClick}
     >
-      {isWeek && (
-        <div className="timeline-week-heads">
+      {isMultiDay && (
+        <div className="timeline-days-heads">
           {/* 目盛り欄のぶんを空けて、見出しをトラックと揃える */}
           <span className="timeline-head timeline-head-hours" />
           {columns.map(({ day }) => (
@@ -152,7 +152,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
           ))}
         </div>
       )}
-      <div className={isWeek ? 'timeline-week-body' : 'timeline-body'}>
+      <div className={isMultiDay ? 'timeline-days-body' : 'timeline-body'}>
         <div className="timeline-hours" ref={hoursRef}>
           {ticks.map((tick) => (
             <span key={tick.time.getTime()} className="timeline-hour" style={{ top: `${tick.top * 100}%` }}>

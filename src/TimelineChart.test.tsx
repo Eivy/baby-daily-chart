@@ -116,6 +116,31 @@ describe('TimelineChart', () => {
     expect(tracks[0].querySelectorAll('.timeline-tick')).toHaveLength(9);
   });
 
+  it('3 日表示は 3 日ぶんを横に並べ、各列が 1 日ぶんの軸を使う', () => {
+    const happens: Happen[] = [
+      { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: new Date(2026, 4, 8, 9), End: new Date(2026, 4, 8, 15) },
+      { ID: '2', Baby: 'あかこ', Label: '飲む', Memo: '', Start: at(12), End: at(12, 10) },
+    ];
+    const { container } = render(<TimelineChart happens={happens} date={DAY} span="3days" height={TRACK_HEIGHT} onSelect={() => undefined} />);
+
+    // 列の見出しは選択した日を含む直近 3 日ぶん(左から右へ日付順)
+    const heads = screen.getAllByText(/^\d+\/\d+/);
+    expect(heads).toHaveLength(3);
+    expect(heads[0].textContent).toMatch(/^5\/8/);
+    expect(heads[2].textContent).toMatch(/^5\/10/);
+
+    // 各列は自分の日の記録だけを使い、1 日表示と同じ広さ(24 時間を TRACK 全体)で描く
+    const tracks = Array.from(container.querySelectorAll('.timeline-track'));
+    expect(tracks).toHaveLength(3);
+    expect(tracks.map((t) => t.querySelectorAll('.timeline-bar').length)).toEqual([1, 0, 1]);
+    const sleep = tracks[0].querySelector('.timeline-bar') as HTMLElement;
+    expect(parseFloat(sleep.style.height)).toBeCloseTo((6 / 24) * TRACK_HEIGHT);
+
+    // 目盛りは列で共有する(0 時〜24 時)
+    expect(container.querySelectorAll('.timeline-hour')).toHaveLength(9);
+    expect(tracks[0].querySelectorAll('.timeline-tick')).toHaveLength(9);
+  });
+
   it('タイムラインを左右へスワイプすると前/次の範囲へ移動する', () => {
     const moved: SwipeDirection[] = [];
     const { container } = render(

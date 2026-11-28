@@ -31,7 +31,7 @@ import { auth, db } from './firebase';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
-import { timelineWindow, WEEK_DAYS, type TimelineSpan } from './timelineLayout';
+import { timelineWindow, SPAN_DAYS, type TimelineSpan } from './timelineLayout';
 import { type SwipeDirection } from './swipe';
 import TimelineChart from './TimelineChart';
 
@@ -42,7 +42,7 @@ interface LocalState {
   buttons: ButtonSetting[];
   timeline: Happen[];
   date: Date;
-  /** タイムラインの表示範囲(1 日 / 1 週間) */
+  /** タイムラインの表示範囲(1 日 / 3 日 / 1 週間) */
   span: TimelineSpan;
   datePickerOpen: boolean;
   open: boolean;
@@ -129,7 +129,7 @@ class Timeline extends React.Component<Props, LocalState> {
     const user = doc(db(), 'Users', this.props.user);
     this.setState({ timeline: [] });
     const view = timelineWindow(this.state.span, this.state.date);
-    // 前日から続く記録を取りこぼさないよう、表示範囲より 1 週間前から読み始める
+    // 前日から続く記録を取りこぼさないよう、表示範囲より 1 週間ぶん前後を広めに読む
     const day = (from: Date, offset: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset);
     const before_week = day(view.from, -7);
     const after_week = day(view.to, 7);
@@ -239,9 +239,9 @@ class Timeline extends React.Component<Props, LocalState> {
     this.setState({ span: event.target.value as TimelineSpan });
   }
 
-  // スワイプで前の/次の表示範囲へ移動する(1 日表示は 1 日、1 週間表示は 1 週間ぶん)
+  // スワイプで前の/次の表示範囲へ移動する(1 日表示は 1 日、3 日表示は 3 日、1 週間表示は 1 週間ぶん)
   swiped(direction: SwipeDirection) {
-    const days = (this.state.span === 'week' ? WEEK_DAYS : 1) * (direction === 'next' ? 1 : -1);
+    const days = SPAN_DAYS[this.state.span] * (direction === 'next' ? 1 : -1);
     const date = this.state.date;
     this.setState({ date: new Date(date.getFullYear(), date.getMonth(), date.getDate() + days) });
   }
@@ -400,6 +400,7 @@ class Timeline extends React.Component<Props, LocalState> {
             sx={{ ml: 1, verticalAlign: 'top' }}
           >
             <MenuItem value="day">1日</MenuItem>
+            <MenuItem value="3days">3日</MenuItem>
             <MenuItem value="week">1週間</MenuItem>
           </Select>
           <TimelineChart

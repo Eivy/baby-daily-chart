@@ -14,21 +14,21 @@
   user-select: none;
 }
 
-/* 1 週間表示: 日を横に並べる。列は画面幅に収まるように縮し、スワイプを横スクロールに取らせない */
-.timeline-week {
+/* 複数日表示(3 日 / 1 週間): 日を横に並べる。列は画面幅に収まるように縮し、スワイプを横スクロールに取らせない */
+.timeline-days {
   overflow-x: auto;
 }
 
-/* 時刻の目盛りとトラックを並べる行(1 週間表示は列ぶん広がる) */
+/* 時刻の目盛りとトラックを並べる行(複数日表示は列ぶん広がる) */
 .timeline-body,
-.timeline-week-body {
+.timeline-days-body {
   display: flex;
   flex: 1 1 auto;
   gap: 0.3em;
 }
 
-/* 1 週間表示の列見出し。トラックと同じ幅になるように目盛り欄ぶん空ける */
-.timeline-week-heads {
+/* 複数日表示の列見出し。トラックと同じ幅になるように目盛り欄ぶん空ける */
+.timeline-days-heads {
   display: flex;
   gap: 0.3em;
   padding-bottom: 0.2em;
@@ -69,7 +69,7 @@
   color: var(--timeline-hour);
 }
 
-/* バーを置く軸(1 日表示は 1 本、1 週間表示は 1 日ぶんずつ並ぶ) */
+/* バーを置く軸(1 日表示は 1 本、複数日表示は 1 日ぶんずつ並ぶ) */
 .timeline-track {
   position: relative;
   flex: 1 1 auto;
@@ -77,7 +77,7 @@
   border-left: 1px solid var(--timeline-axis);
 }
 
-.timeline-week .timeline-track {
+.timeline-days .timeline-track {
   flex: 1 1 0;
   min-width: 2.4em;
 }
@@ -120,8 +120,8 @@
   cursor: pointer;
 }
 
-/* 1 週間表示は列が狭いので文字を小さくする */
-.timeline-week .timeline-bar {
+/* 複数日表示は列が狭いので文字を小さくする */
+.timeline-days .timeline-bar {
   font-size: 0.7rem;
 }
 

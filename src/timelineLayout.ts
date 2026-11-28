@@ -13,11 +13,21 @@ export const MIN_TRACK_HEIGHT = 240;
 /** 時刻の目盛りを打つ間隔(時間) */
 export const TICK_HOURS = 3;
 
-/** 表示する範囲の広さ: 選択した 1 日 / その日を最終日とする 1 週間 */
-export type TimelineSpan = 'day' | 'week';
+/** 表示する範囲の広さ: 選択した 1 日 / その日を最終日とする 3 日 / その日を最終日とする 1 週間 */
+export type TimelineSpan = 'day' | '3days' | 'week';
+
+/** 3 日表示が含む日数 */
+export const THREE_DAYS = 3;
 
 /** 1 週間表示が含む日数 */
 export const WEEK_DAYS = 7;
+
+/** 表示範囲の広さが含む日数(1 日表示は 1 日、3 日と 1 週間表示は選択した日を最終日とする) */
+export const SPAN_DAYS: Record<TimelineSpan, number> = {
+  day: 1,
+  '3days': THREE_DAYS,
+  week: WEEK_DAYS,
+};
 
 /** 表示時間帯として確保する最小の広さ(時間)。短すぎるとバーが極端に拡大する。 */
 const MIN_SPAN_HOURS = 6;
@@ -60,28 +70,28 @@ export interface TimelineDay {
 
 /**
  * 選択した日から表示範囲の基準となる時間帯を求める。
- * 1 日表示は当日だけ、1 週間表示は選択した日を最終日として過去 WEEK_DAYS 日(選択した日を含む直近 7 日)。
+ * 1 日表示は当日だけ、3 日と 1 週間表示は選択した日を最終日として過去 SPAN_DAYS 日ぶん(選択した日を含む)。
  * Timeline が Firestore から読み出す範囲としても使う。
  */
 export function timelineWindow(span: TimelineSpan, date: Date): TimelineRange {
   const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const day = (offset: number) => new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + offset);
   return {
-    from: day(span === 'week' ? 1 - WEEK_DAYS : 0),
+    from: day(1 - SPAN_DAYS[span]),
     to: day(1),
   };
 }
 
 /**
- * 1 週間表示の列を求める(選択した日を含む直近 7 日ぶんを左から右へ日付順)。
+ * 複数日表示の列を求める(選択した日を含む直近 SPAN_DAYS 日ぶんを左から右へ日付順)。
  * 各列は当日 0 時〜翌 0 時の同じ広さを使うので、列の高さ=24 時間として日ごとに比較できる。
  * 日またぎの記録はまたがる各列にそれぞれ現れ、列の境界で切り詰める。
  */
-export function timelineDays(happens: Happen[], date: Date, now: Date): TimelineDay[] {
-  const view = timelineWindow('week', date);
+export function timelineDays(happens: Happen[], date: Date, now: Date, span: TimelineSpan): TimelineDay[] {
+  const view = timelineWindow(span, date);
   const dayStart = view.from;
   const days: TimelineDay[] = [];
-  for (let offset = 0; offset < WEEK_DAYS; offset++) {
+  for (let offset = 0; offset < SPAN_DAYS[span]; offset++) {
     const from = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + offset);
     const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
     const range: TimelineRange = { from, to };
