@@ -28,6 +28,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { swatchColor } from './babyColors';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
@@ -336,6 +337,7 @@ class Timeline extends React.Component<Props, LocalState> {
             this.state.babies.map((b: Baby) => {
               return (
                 <div key={b.ID}>
+                  <span className="baby-color" style={{ backgroundColor: swatchColor(b.Name, b.Color) }} aria-hidden="true" />
                   <span>{b.Name}</span>
                   {
                     this.state.buttons.filter((v) => v.For === undefined || v.For === '' || v.For === b.ID).map((v) => {
@@ -405,6 +407,7 @@ class Timeline extends React.Component<Props, LocalState> {
           </Select>
           <TimelineChart
             happens={this.state.timeline}
+            babies={this.state.babies}
             date={date}
             span={this.state.span}
             onSelect={(happen) => this.openUpdate(happen)}

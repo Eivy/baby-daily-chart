@@ -10,11 +10,14 @@ import {
   type TimelineDay,
   type TimelineSpan,
 } from './timelineLayout';
+import { barColorVars, parseColor } from './babyColors';
 import { swipeDirection, swipeOffset, type SwipeDirection } from './swipe';
 import './TimelineChart.css';
 
 interface Props {
   happens: Happen[];
+  /** 赤ちゃんごとの指定色。記録の Baby は名前なので、名前で引く */
+  babies?: Baby[];
   date: Date;
   /** 表示範囲の広さ(1 日 / 3 日 / 1 週間)。3 日と 1 週間表示は日を横に並べる */
   span?: TimelineSpan;
@@ -28,21 +31,6 @@ interface Props {
 
 /** 記録中を示す線を描き直す間隔 */
 const REFRESH_MS = 30 * 1000;
-
-/** 赤ちゃんごとに色を決める(名前からだけ決めるので並び順や更新で変わらない)。
-    明るさは light / dark で変わるため、色相だけ CSS に渡す(色を TimelineChart.css と index.css で決める) */
-function hueFor(name: string): number {
-  let hash = 0;
-  for (const c of name) {
-    hash = (hash * 31 + c.codePointAt(0)!) | 0;
-  }
-  return Math.abs(hash) % 360;
-}
-
-/** 記録バーに色相を渡す(bar-hue を CSS 変数として TimelineChart.css が受け取る) */
-function barColor(baby: string): React.CSSProperties {
-  return { '--bar-hue': hueFor(baby) } as React.CSSProperties;
-}
 
 /** 複数日表示では日付も含めて出す(列の境界で切り詰めたバーの元になった時刻を見る) */
 function timeFormat(span: TimelineSpan): string {
@@ -60,7 +48,7 @@ function dayLabel(day: Date): string {
   return format(day, 'M/d EEE', { locale: ja });
 }
 
-const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect, onSwipe, height }) => {
+const TimelineChart: React.FC<Props> = ({ happens, babies, date, span = 'day', onSelect, onSwipe, height }) => {
   const [now, setNow] = useState(() => new Date());
   const hoursRef = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
@@ -100,6 +88,12 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   }, [slideKey]);
 
   const trackHeight = Math.max(height ?? measured, MIN_TRACK_HEIGHT);
+  // 記録のバーに使う色。指定された色を使い、色が無い赤ちゃんは名前から決める色相で補う
+  const colors = useMemo(() => {
+    const byName = new Map<string, string | undefined>();
+    (babies ?? []).forEach((baby) => byName.set(baby.Name, parseColor(baby.Color)));
+    return byName;
+  }, [babies]);
   // 1 日表示はイベントに合わせてズームした 1 本、3 日と 1 週間表示は各日 24 時間の列を日付順に並べる
   const columns = useMemo(() => {
     const days: TimelineDay[] = span === 'day' ? [dayColumn(happens, date, now)] : timelineDays(happens, date, now, span);
@@ -212,7 +206,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
                     height: bar.height,
                     left: `calc(${bar.left * 100}% + 2px)`,
                     width: `calc(${bar.width * 100}% - 4px)`,
-                    ...barColor(bar.happen.Baby),
+                    ...barColorVars(bar.happen.Baby, colors.get(bar.happen.Baby)),
                   }}
                   title={describe(bar.happen, now, span)}
                   onClick={() => onSelect(bar.happen)}

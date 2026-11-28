@@ -16,7 +16,8 @@
   /* 「今」の線と複数日表示の今日の見出し */
   --timeline-now: #e53935;
 
-  /* 記録バーの色相は赤ちゃんの名前から決まり(TimelineChart.tsx の --bar-hue)、
+  /* 記録バーの色相と彩度は赤ちゃんの指定色から決める(TimelineChart.tsx が --bar-hue / --bar-saturation を渡す)。
+     色が指定されていない赤ちゃんは名前から決める色相を使い、彩度は下の値に従う。
      明るさだけここでモードごとに決める */
   --bar-bg-saturation: 55%;
   --bar-bg-lightness: 88%;
@@ -60,6 +61,23 @@ body {
 /* 区切り線は既定のグレー(明色前提)を使わない */
 hr {
   border-color: var(--timeline-axis);
+}
+
+/* 赤ちゃんの名前につける色見本(Config で選んだ色とタイムラインのバーが同じ色) */
+.baby-color {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  border: 1px solid var(--timeline-axis);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+/* 設定画面の色を選ぶ欄は名前のすぐうしろに寄せる(見出し「色」は常に上に浮かせる) */
+.baby-color-select {
+  margin: 0 0.8em;
+  min-width: 8.5em;
 }
 
 code {

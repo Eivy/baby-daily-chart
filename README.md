@@ -126,6 +126,18 @@ VITE_FIREBASE_MEASUREMENT_ID=...
 サインイン（Google）はオンラインが必要です。オフラインで使えるのは、すでにサインイン済みで
 Firestore がキャッシュしているデータがある場合です。
 
+## 赤ちゃんごとの色
+
+- 赤ちゃんごとにバーの色を `Config` 画面で選べます。色は `Users/{uid}/baby/{id}` の `Color`（`#rrggbb`）に保存し、
+  選択肢は `src/babyColors.ts` の `BABY_COLORS`（10 色）。設定画面でもタイムラインと同じ色を見分けるため、
+  赤ちゃんの名前としるし（`.baby-color`）に色を出します。
+- 赤ちゃんを追加するとき、兄弟がまだ使っていない色を自動でセットします（`nextBabyColor()`）。
+  10 色を使い切ったあとはいちばん少ない人から増やすので、並べても同じ色になりにくい。
+- タイムラインのバーには色相と彩度だけを渡し、明るさは CSS が light / dark で決めます（次節）。
+  色は `Users/{uid}/baby` を購読している `Timeline` 画面が `TimelineChart` に渡します。
+- 色を導入する前の赤ちゃん（`Color` が無い）は従来どおり名前から決める色相（`nameHue()`）で描くため、
+  既存データの移行は不要です。色をえらび直すまでそのまま色付きで見えます。
+
 ## light / dark モード
 
 OS の外観設定(`prefers-color-scheme`)に追従します。切り替えボタンはありません。
@@ -134,8 +146,9 @@ OS の外観設定(`prefers-color-scheme`)に追従します。切り替えボ�
   (地色は MUI の palette と同じ値: light `#fff` / dark `#121212`)。
 - MUI の部品(Button・Dialog・TextField・日付ピッカーなど)は `src/App.tsx` の `ThemeProvider` が
   `src/theme.ts` の `useColorScheme()`(OS 設定の変更にも追従)でモードを切り替えて配色します。
-- 記録バーの色相は赤ちゃんの名前から決め、`--bar-hue` としてインライン指定します。
-  彩度と明るさは CSS 側が light / dark で決めるため、dark では暗い地色に明るい文字になります。
+- 記録バーの色相と彩度は赤ちゃんの指定色（`baby` の `Color`）から決め、`--bar-hue` / `--bar-saturation` として
+  インライン指定します（色を指定していない赤ちゃんは名前から決める色相）。明るさは CSS 側が light / dark で
+  決めるため、dark では暗い地色に明るい文字になります。
 - モバイルのステータスバー色は `index.html` の `theme-color` を light / dark で分けています。
 
 確認は OS の外観を light / dark に切り替えて行います(`npm run build && npm run preview` でも可)。

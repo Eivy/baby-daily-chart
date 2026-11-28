@@ -1,6 +1,8 @@
 declare interface Baby {
   ID: string;
   Name: string;
+  /** バーに使う色(#rrggbb)。色を導入する前の赤ちゃんには無い */
+  Color?: string;
 }
 
 declare interface ButtonSetting {

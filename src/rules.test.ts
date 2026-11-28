@@ -39,7 +39,7 @@ beforeAll(async () => {
     const db = context.firestore() as unknown as Firestore;
     await setDoc(doc(db, 'Users', OWNER, 'config', 'permitted'), { users: [COOP] });
     await setDoc(doc(db, 'Users', OWNER, 'config', 'PhysBtn'), { b1: 'button-1', a1: 'baby-1' });
-    await setDoc(doc(db, 'Users', OWNER, 'baby', 'baby-1'), { Name: 'あかちゃん' });
+    await setDoc(doc(db, 'Users', OWNER, 'baby', 'baby-1'), { Name: 'あかちゃん', Color: '#d32f2f' });
     await setDoc(doc(db, 'Users', OWNER, 'button', 'button-1'), { Name: 'ねんね', IsDuration: false, UseMemo: false, For: 'baby-1' });
     await addDoc(collection(db, 'Users', OWNER, 'timeline'), { Baby: 'あかちゃん', Label: 'ねんね', Memo: '', By: OWNER, Start: new Date(), End: new Date() });
     await addDoc(collection(db, 'Users', COOP, 'timeline'), { Baby: 'あかちゃん', Label: 'ごはん', Memo: '', By: COOP, Start: new Date(), End: new Date() });
@@ -132,12 +132,14 @@ describe('ユーザーごとの分離(Firestore ルール)', () => {
     await assertFails(deleteDoc(doc(coop, 'Users', OWNER, 'config', 'permitted')));
     await assertFails(setDoc(doc(coop, 'Users', OWNER, 'config', 'PhysBtn'), { b1: 'button-1' }));
     await assertFails(addDoc(collection(coop, 'Users', OWNER, 'baby'), { Name: 'みそか' }));
+    // 赤ちゃんの色も共有メンバーは変えられない
+    await assertFails(updateDoc(doc(coop, 'Users', OWNER, 'baby', 'baby-1'), { Color: '#2e7d32' }));
     await assertFails(updateDoc(doc(coop, 'Users', OWNER, 'button', 'button-1'), { Name: 'ねんね' }));
     await assertFails(deleteDoc(doc(coop, 'Users', OWNER, 'button', 'button-1')));
 
     const owner = asUser(OWNER);
     await assertSucceeds(setDoc(doc(owner, 'Users', OWNER, 'config', 'permitted'), { users: [COOP] }));
-    await assertSucceeds(setDoc(doc(owner, 'Users', OWNER, 'baby', 'baby-2'), { Name: 'ふたりんご' }));
+    await assertSucceeds(setDoc(doc(owner, 'Users', OWNER, 'baby', 'baby-2'), { Name: 'ふたりんご', Color: '#2e7d32' }));
     await assertSucceeds(addDoc(collection(owner, 'Users', OWNER, 'button'), { Name: 'おふろ', IsDuration: false, UseMemo: false, For: '' }));
   });
 

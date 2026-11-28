@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import TimelineChart from './TimelineChart';
+import { nameHue } from './babyColors';
 import { MIN_BAR_HEIGHT } from './timelineLayout';
 import { SWIPE_FOLLOW_RATIO, SWIPE_MAX_DX, SWIPE_MIN_DX, type SwipeDirection } from './swipe';
 
@@ -76,7 +77,7 @@ describe('TimelineChart', () => {
     expect(screen.getByText('進行中')).toBeInTheDocument();
   });
 
-  it('バーには色相だけ渡して、明るさは CSS の light / dark 設定で決める', () => {
+  it('バーには色相と彩度だけ渡して、明るさは CSS の light / dark 設定で決める', () => {
     const happens: Happen[] = [
       { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(9), End: at(11) },
       { ID: '2', Baby: 'もうこ', Label: '飲む', Memo: '', Start: at(12), End: at(12, 10) },
@@ -93,6 +94,43 @@ describe('TimelineChart', () => {
     expect(sleepHue).not.toBe(drinkHue);
     // 地色をインラインで指定しないことで、dark 側の配色がそのまま使える
     expect(sleep.style.backgroundColor).toBe('');
+  });
+
+  it('赤ちゃんごとに指定した色をバーに使う', () => {
+    const happens: Happen[] = [
+      { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(9), End: at(11) },
+      { ID: '2', Baby: 'もうこ', Label: '飲む', Memo: '', Start: at(12), End: at(12, 10) },
+    ];
+    const babies: Baby[] = [
+      { ID: 'b1', Name: 'あかこ', Color: '#d32f2f' },
+      { ID: 'b2', Name: 'もうこ', Color: '#2e7d32' },
+    ];
+    render(<TimelineChart happens={happens} babies={babies} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} />);
+
+    const sleep = screen.getByRole('button', { name: /ねる/ });
+    const drink = screen.getByRole('button', { name: /飲む/ });
+    // 指定した色(#d32f2f と #2e7d32)から決まる色相を使い、名前から決める色相は使わない
+    expect(sleep.style.getPropertyValue('--bar-hue')).toBe('0');
+    expect(drink.style.getPropertyValue('--bar-hue')).toBe('123');
+    expect(sleep.style.getPropertyValue('--bar-saturation')).not.toBe('');
+    expect(drink.style.getPropertyValue('--bar-saturation')).not.toBe('');
+    expect(sleep.style.backgroundColor).toBe('');
+  });
+
+  it('色が指定されていない赤ちゃんは名前から決める色相を使う', () => {
+    const happens: Happen[] = [
+      { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(9), End: at(11) },
+      { ID: '2', Baby: 'もうこ', Label: '飲む', Memo: '', Start: at(12), End: at(12, 10) },
+    ];
+    // 色を導入する前の赤ちゃん: Color を持たない・babies に居ない人が混ざっても描ける
+    const babies: Baby[] = [{ ID: 'b1', Name: 'あかこ' }];
+    render(<TimelineChart happens={happens} babies={babies} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} />);
+
+    const sleep = screen.getByRole('button', { name: /ねる/ });
+    const drink = screen.getByRole('button', { name: /飲む/ });
+    expect(sleep.style.getPropertyValue('--bar-hue')).toBe(`${nameHue('あかこ')}`);
+    expect(drink.style.getPropertyValue('--bar-hue')).toBe(`${nameHue('もうこ')}`);
+    expect(sleep.style.getPropertyValue('--bar-saturation')).toBe('');
   });
 
   it('1 週間表示は 7 日ぶんを横に並べ、各列が 1 日ぶんの軸を使う', () => {

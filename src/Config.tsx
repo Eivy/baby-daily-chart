@@ -26,10 +26,12 @@ import {
   onSnapshot,
   query,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { BABY_COLORS, nextBabyColor, parseColor, swatchColor } from './babyColors';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
@@ -60,6 +62,7 @@ class Config extends React.Component<Props, LocalState> {
 
     this.changedBabyName = this.changedBabyName.bind(this);
     this.addBaby = this.addBaby.bind(this);
+    this.updateBabyColor = this.updateBabyColor.bind(this);
     this.addButton = this.addButton.bind(this);
     this.updateButton = this.updateButton.bind(this);
     this.changeNewCoop = this.changeNewCoop.bind(this);
@@ -126,8 +129,20 @@ class Config extends React.Component<Props, LocalState> {
   async addBaby() {
     if (this.state.newBabyName === "") return;
     try {
-      await addDoc(collection(db(), 'Users', this.props.user, 'baby'), { Name: this.state.newBabyName });
+      // まだ使われていない色をそのまま渡す(兄弟と同じ色にならない)
+      const color = nextBabyColor(this.state.babies);
+      await addDoc(collection(db(), 'Users', this.props.user, 'baby'), { Name: this.state.newBabyName, Color: color.Color });
       this.setState({ newBabyName: '' });
+    }
+    catch (e) {
+      this.showError(e);
+    }
+  }
+
+  /** 赤ちゃんの色を変える。'' は「自動(名前から決める色)」へ戻す意味 */
+  async updateBabyColor(baby: Baby, color: string) {
+    try {
+      await updateDoc(doc(db(), 'Users', this.props.user, 'baby', baby.ID), { Color: color });
     }
     catch (e) {
       this.showError(e);
@@ -275,7 +290,21 @@ class Config extends React.Component<Props, LocalState> {
       return (
         <div key={baby.ID}>
           <div>
+            <span className="baby-color" style={{ backgroundColor: swatchColor(baby.Name, baby.Color) }} aria-hidden="true" />
             {baby.Name}
+            <FormControl className="baby-color-select">
+              <InputLabel shrink>色</InputLabel>
+              <NativeSelect
+                value={parseColor(baby.Color) ?? ''}
+                onChange={(event) => { this.updateBabyColor(baby, event.target.value as string) }}
+                inputProps={{ 'aria-label': `${baby.Name}の色` }}
+              >
+                <option value="">自動(名前から)</option>
+                {BABY_COLORS.map((color) => {
+                  return (<option key={color.Color} value={color.Color}>{color.Name}</option>);
+                })}
+              </NativeSelect>
+            </FormControl>
             <Tooltip title={`${baby.Name}を削除`}>
               <IconButton onClick={() => this.removeBaby(baby)}><Delete /></IconButton>
             </Tooltip>
@@ -307,7 +336,7 @@ class Config extends React.Component<Props, LocalState> {
         <h2>赤ちゃん</h2>
         <div>
           <TextField id="new_baby" value={this.state.newBabyName} onChange={this.changedBabyName} label="赤ちゃんの名前" />
-          <IconButton onClick={this.addBaby}><Add /></IconButton>
+          <IconButton onClick={this.addBaby} aria-label="赤ちゃんを追加"><Add /></IconButton>
           {babies}
           <Button onClick={() => this.addButton()} color="primary" variant="contained">全員にボタンを追加</Button>
           {

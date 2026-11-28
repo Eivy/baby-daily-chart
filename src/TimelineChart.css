@@ -169,12 +169,12 @@
   flex-direction: column;
   align-items: flex-start;
   padding: 0.15em 0.4em;
-  /* 色相(--bar-hue)は赤ちゃんの名前から決まり(TimelineChart.tsx)、
-     彩度と明るさは index.css の CSS 変数が light / dark に合わせて決める */
-  background-color: hsl(var(--bar-hue, 0) var(--bar-bg-saturation) var(--bar-bg-lightness));
+  /* 色相と彩度(--bar-hue / --bar-saturation)は赤ちゃんの指定色から決まり(TimelineChart.tsx)、
+     明るさと、指定色が無いときの彩度は index.css の CSS 変数が light / dark に合わせて決める */
+  background-color: hsl(var(--bar-hue, 0) var(--bar-saturation, var(--bar-bg-saturation)) var(--bar-bg-lightness));
   border: 1px solid;
-  border-color: hsl(var(--bar-hue, 0) var(--bar-border-saturation) var(--bar-border-lightness));
-  color: hsl(var(--bar-hue, 0) var(--bar-text-saturation) var(--bar-text-lightness));
+  border-color: hsl(var(--bar-hue, 0) var(--bar-saturation, var(--bar-border-saturation)) var(--bar-border-lightness));
+  color: hsl(var(--bar-hue, 0) var(--bar-saturation, var(--bar-text-saturation)) var(--bar-text-lightness));
   border-radius: 4px;
   font: inherit;
   font-size: 0.8rem;
