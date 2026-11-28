@@ -10,7 +10,7 @@ import {
   type TimelineDay,
   type TimelineSpan,
 } from './timelineLayout';
-import { swipeDirection, type SwipeDirection } from './swipe';
+import { swipeDirection, swipeOffset, type SwipeDirection } from './swipe';
 import './TimelineChart.css';
 
 interface Props {
@@ -67,6 +67,11 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   /** スワイプを追う: 触れた位置と、スワイプで終わったジェスチャのクリックを無視する印 */
   const touched = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiped = useRef(false);
+  /** 触れているあいだ、指に追従させて横にずらす量(px)。触れていなければ null */
+  const [dragDx, setDragDx] = useState<number | null>(null);
+  /** 直近のスワイプの方向と回数。回数を key にするので、要素を作り直したときだけ滑り込みが走る(同じ方向の連続スワイプでも動く) */
+  const [slide, setSlide] = useState<{ seq: number; direction: SwipeDirection } | null>(null);
+  const slideKey = slide ? slide.seq : 0;
 
   useEffect(() => {
     // 進行中の記録のバーを伸ばし続けるために定期的に描き直す
@@ -77,6 +82,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   useLayoutEffect(() => {
     // 画面の残り高さを実測して、縦の目盛りをそこへ引き伸ばす
     // (時刻の目盛り欄はトラックと同じ高さになるので、そこを測れば 1 日表示でも複数日表示でも使える)
+    // スワイプで全体を置き換えるたびに、新しい目盛り欄を観測し直す
     const hours = hoursRef.current;
     if (!hours) {
       return;
@@ -91,7 +97,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
     const observer = new ResizeObserver(measure);
     observer.observe(hours);
     return () => observer.disconnect();
-  }, []);
+  }, [slideKey]);
 
   const trackHeight = Math.max(height ?? measured, MIN_TRACK_HEIGHT);
   // 1 日表示はイベントに合わせてズームした 1 本、3 日と 1 週間表示は各日 24 時間の列を日付順に並べる
@@ -106,23 +112,37 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     touched.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     swiped.current = false;
+    // 触れたところから指に追従させ始める(追従中は transition を効かせない)
+    setDragDx(0);
+  };
+  const pointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = touched.current;
+    if (!start || start.id !== event.pointerId) {
+      return;
+    }
+    setDragDx(swipeOffset(start, { x: event.clientX, y: event.clientY }));
   };
   const pointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = touched.current;
     touched.current = null;
+    setDragDx(null);
     if (!start || start.id !== event.pointerId) {
       return;
     }
     const direction = swipeDirection(start, { x: event.clientX, y: event.clientY });
     // スワイプの途中で触れていたバーのクリックが発火するため、選択しないように押さえる
     swiped.current = direction !== null;
-    if (direction && onSwipe) {
-      onSwipe(direction);
+    if (direction) {
+      setSlide((prev) => ({ seq: (prev ? prev.seq : 0) + 1, direction }));
+      if (onSwipe) {
+        onSwipe(direction);
+      }
     }
   };
   // 横スクロールなどが始まってジェスチャが打ち切られたらスワイプではない
   const pointerCancel = () => {
     touched.current = null;
+    setDragDx(null);
   };
   const swallowSwipeClick = (event: React.MouseEvent) => {
     if (!swiped.current) {
@@ -132,62 +152,79 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
     event.preventDefault();
     event.stopPropagation();
   };
+  // 触れているあいだは指に追従したずれを、スワイプが決まったあとは滑り込みを CSS 側で動かす
+  const classes = ['timeline'];
+  if (isMultiDay) {
+    classes.push('timeline-days');
+  }
+  if (dragDx !== null) {
+    classes.push('timeline-dragging');
+  }
+  if (slide) {
+    classes.push('timeline-slide', `timeline-slide-${slide.direction}`);
+  }
 
   return (
-    <div
-      className={`timeline${isMultiDay ? ' timeline-days' : ''}`}
-      onPointerDown={pointerDown}
-      onPointerUp={pointerUp}
-      onPointerCancel={pointerCancel}
-      onClickCapture={swallowSwipeClick}
-    >
-      {isMultiDay && (
-        <div className="timeline-days-heads">
-          {/* 目盛り欄のぶんを空けて、見出しをトラックと揃える */}
-          <span className="timeline-head timeline-head-hours" />
-          {columns.map(({ day }) => (
-            <span key={day.date.getTime()} className={`timeline-head${day.today ? ' timeline-head-today' : ''}`}>
-              {dayLabel(day.date)}
-            </span>
-          ))}
-        </div>
-      )}
-      <div className={isMultiDay ? 'timeline-days-body' : 'timeline-body'}>
-        <div className="timeline-hours" ref={hoursRef}>
-          {ticks.map((tick) => (
-            <span key={tick.time.getTime()} className="timeline-hour" style={{ top: `${tick.top * 100}%` }}>
-              {format(tick.time, 'HH:mm')}
-            </span>
-          ))}
-        </div>
-        {columns.map(({ day, bars }) => (
-          <div key={day.date.getTime()} className="timeline-track">
-            {ticks.map((tick) => (
-              <div key={tick.time.getTime()} className="timeline-tick" style={{ top: `${tick.top * 100}%` }} />
-            ))}
-            {day.today && <div className="timeline-now" style={{ top: `${nowTop(day, now) * 100}%` }} />}
-            {bars.map((bar) => (
-              <button
-                type="button"
-                key={bar.happen.ID}
-                className={`timeline-bar${bar.running ? ' timeline-bar-running' : ''}`}
-                style={{
-                  top: bar.top,
-                  height: bar.height,
-                  left: `calc(${bar.left * 100}% + 2px)`,
-                  width: `calc(${bar.width * 100}% - 4px)`,
-                  ...barColor(bar.happen.Baby),
-                }}
-                title={describe(bar.happen, now, span)}
-                onClick={() => onSelect(bar.happen)}
-              >
-                <span className="timeline-bar-title">{`${bar.happen.Label} ${bar.happen.Baby}`}</span>
-                {bar.running && <span className="timeline-bar-state">進行中</span>}
-                {bar.happen.Memo && <span className="timeline-bar-memo">{bar.happen.Memo}</span>}
-              </button>
+    // 横へ動かすのは .timeline。その外側の欄で横のはみ出しを切り取り、ページの横スクロールを防ぐ
+    <div className="timeline-clip">
+      <div
+        key={slideKey}
+        className={classes.join(' ')}
+        style={dragDx !== null ? { transform: `translateX(${dragDx}px)` } : undefined}
+        onPointerDown={pointerDown}
+        onPointerMove={pointerMove}
+        onPointerUp={pointerUp}
+        onPointerCancel={pointerCancel}
+        onClickCapture={swallowSwipeClick}
+      >
+        {isMultiDay && (
+          <div className="timeline-days-heads">
+            {/* 目盛り欄のぶんを空けて、見出しをトラックと揃える */}
+            <span className="timeline-head timeline-head-hours" />
+            {columns.map(({ day }) => (
+              <span key={day.date.getTime()} className={`timeline-head${day.today ? ' timeline-head-today' : ''}`}>
+                {dayLabel(day.date)}
+              </span>
             ))}
           </div>
-        ))}
+        )}
+        <div className={isMultiDay ? 'timeline-days-body' : 'timeline-body'}>
+          <div className="timeline-hours" ref={hoursRef}>
+            {ticks.map((tick) => (
+              <span key={tick.time.getTime()} className="timeline-hour" style={{ top: `${tick.top * 100}%` }}>
+                {format(tick.time, 'HH:mm')}
+              </span>
+            ))}
+          </div>
+          {columns.map(({ day, bars }) => (
+            <div key={day.date.getTime()} className="timeline-track">
+              {ticks.map((tick) => (
+                <div key={tick.time.getTime()} className="timeline-tick" style={{ top: `${tick.top * 100}%` }} />
+              ))}
+              {day.today && <div className="timeline-now" style={{ top: `${nowTop(day, now) * 100}%` }} />}
+              {bars.map((bar) => (
+                <button
+                  type="button"
+                  key={bar.happen.ID}
+                  className={`timeline-bar${bar.running ? ' timeline-bar-running' : ''}`}
+                  style={{
+                    top: bar.top,
+                    height: bar.height,
+                    left: `calc(${bar.left * 100}% + 2px)`,
+                    width: `calc(${bar.width * 100}% - 4px)`,
+                    ...barColor(bar.happen.Baby),
+                  }}
+                  title={describe(bar.happen, now, span)}
+                  onClick={() => onSelect(bar.happen)}
+                >
+                  <span className="timeline-bar-title">{`${bar.happen.Label} ${bar.happen.Baby}`}</span>
+                  {bar.running && <span className="timeline-bar-state">進行中</span>}
+                  {bar.happen.Memo && <span className="timeline-bar-memo">{bar.happen.Memo}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

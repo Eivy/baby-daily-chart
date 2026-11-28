@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import TimelineChart from './TimelineChart';
 import { MIN_BAR_HEIGHT } from './timelineLayout';
-import { SWIPE_MIN_DX, type SwipeDirection } from './swipe';
+import { SWIPE_FOLLOW_RATIO, SWIPE_MAX_DX, SWIPE_MIN_DX, type SwipeDirection } from './swipe';
 
 const DAY = new Date(2026, 4, 10);
 /** 実測の代わりに使うトラックの高さ(画面の残り高さを模する) */
@@ -16,7 +16,14 @@ let pointerId = 1;
 function drag(from: HTMLElement, dx: number, dy = 5) {
   pointerId += 1;
   fireEvent.pointerDown(from, { pointerId, pointerType: 'touch', clientX: 200, clientY: 300 });
+  fireEvent.pointerMove(from, { pointerId, pointerType: 'touch', clientX: 200 + dx / 2, clientY: 300 + dy / 2 });
   fireEvent.pointerUp(from, { pointerId, pointerType: 'touch', clientX: 200 + dx, clientY: 300 + dy });
+}
+
+/** 触れているあいだ指に追従させて横にずらした量(px)。ずらしていなければ null */
+function dragDx(el: HTMLElement): number | null {
+  const moved = el.style.transform.match(/^translateX\(([-\d.]+)px\)$/);
+  return moved ? parseFloat(moved[1]) : null;
 }
 
 function at(hour: number, minute = 0): Date {
@@ -152,17 +159,87 @@ describe('TimelineChart', () => {
         onSwipe={(direction) => moved.push(direction)}
       />,
     );
-    const timeline = container.querySelector('.timeline') as HTMLElement;
+    // スワイプのたびに描き直するので、動くたびに今のタイムラインを見る
+    const timeline = () => container.querySelector('.timeline') as HTMLElement;
 
     // 右へ動かす = 左側(前)へ、左へ動かす = 右側(次)へ
-    drag(timeline, SWIPE_MIN_DX);
-    drag(timeline, -SWIPE_MIN_DX);
+    drag(timeline(), SWIPE_MIN_DX);
+    drag(timeline(), -SWIPE_MIN_DX);
     expect(moved).toEqual(['prev', 'next']);
 
     // バーに触れるだけの動きや縦スクロールでは移動しない
-    drag(timeline, SWIPE_MIN_DX - 1);
-    drag(timeline, 60, 400);
+    drag(timeline(), SWIPE_MIN_DX - 1);
+    drag(timeline(), 60, 400);
     expect(moved).toHaveLength(2);
+  });
+
+  it('スワイプ中はコンテンツが指に追従して横へ動き、触れるだけでは動かさない', () => {
+    const { container } = render(
+      <TimelineChart happens={[]} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} onSwipe={() => undefined} />,
+    );
+    const timeline = container.querySelector('.timeline') as HTMLElement;
+    pointerId += 1;
+
+    fireEvent.pointerDown(timeline, { pointerId, pointerType: 'touch', clientX: 200, clientY: 300 });
+    expect(timeline.className).toContain('timeline-dragging');
+
+    // 横へ動かしたぶん(抑えた割合だけ)ずれる
+    fireEvent.pointerMove(timeline, { pointerId, pointerType: 'touch', clientX: 200 - 60, clientY: 300 });
+    expect(dragDx(timeline)).toBeCloseTo(-60 * SWIPE_FOLLOW_RATIO);
+
+    // どれだけ動かしてもずれは上限にとどめる
+    fireEvent.pointerMove(timeline, { pointerId, pointerType: 'touch', clientX: 200 - 600, clientY: 300 });
+    expect(dragDx(timeline)).toBe(-SWIPE_MAX_DX);
+
+    // 縦スクロールとして動かしているときは動かさない
+    fireEvent.pointerMove(timeline, { pointerId, pointerType: 'touch', clientX: 200 - 60, clientY: 900 });
+    expect(dragDx(timeline)).toBe(0);
+
+    // 離すと元に戻る
+    fireEvent.pointerUp(timeline, { pointerId, pointerType: 'touch', clientX: 200 - 60, clientY: 900 });
+    expect(dragDx(timeline)).toBeNull();
+    expect(timeline.className).not.toContain('timeline-dragging');
+  });
+
+  it('スワイプが決まると次の範囲が動かした方向から滑り込む', () => {
+    const { container } = render(
+      <TimelineChart happens={[]} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} onSwipe={() => undefined} />,
+    );
+    const timeline = () => container.querySelector('.timeline') as HTMLElement;
+
+    // 左へスワイプ(次へ)は右から滑り込む
+    drag(timeline(), -SWIPE_MIN_DX);
+    const slid = timeline();
+    expect(slid.className).toContain('timeline-slide-next');
+    // 離したあとは指への追従もずれも残さない
+    expect(slid.className).not.toContain('timeline-dragging');
+    expect(dragDx(slid)).toBeNull();
+
+    // 右へスワイプ(前へ)は左から滑り込む
+    drag(slid, SWIPE_MIN_DX);
+    expect(timeline().className).toContain('timeline-slide-prev');
+  });
+
+  it('同じ方向へ連続でスワイプしても毎回滑り込みを描き直す', () => {
+    const { container } = render(
+      <TimelineChart happens={[]} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} onSwipe={() => undefined} />,
+    );
+    const timeline = () => container.querySelector('.timeline') as HTMLElement;
+
+    drag(timeline(), -SWIPE_MIN_DX);
+    const first = timeline();
+    expect(first.className).toContain('timeline-slide-next');
+
+    // 前の滑り込みのあいだにも次のスワイプは指に追従し、決まったらまた滑り込む
+    pointerId += 1;
+    fireEvent.pointerDown(first, { pointerId, pointerType: 'touch', clientX: 200, clientY: 300 });
+    fireEvent.pointerMove(first, { pointerId, pointerType: 'touch', clientX: 200 - 60, clientY: 300 });
+    expect(dragDx(first)).toBeCloseTo(-60 * SWIPE_FOLLOW_RATIO);
+    fireEvent.pointerUp(first, { pointerId, pointerType: 'touch', clientX: 200 - SWIPE_MIN_DX, clientY: 300 });
+
+    const second = timeline();
+    expect(second).not.toBe(first);
+    expect(second.className).toContain('timeline-slide-next');
   });
 
   it('スワイプの途中で触れていたバーは選択しない', () => {
@@ -178,17 +255,18 @@ describe('TimelineChart', () => {
         onSwipe={(direction) => moved.push(direction)}
       />,
     );
-    const bar = screen.getByRole('button', { name: /ねる/ });
+    // スワイプのたびにバーも描き直るので、そのつど今のバーを見る
+    const bar = () => screen.getByRole('button', { name: /ねる/ });
 
-    drag(bar, -SWIPE_MIN_DX);
+    drag(bar(), -SWIPE_MIN_DX);
     // 指を離した位置がバーの内側だとクリックが発火する(実機でも同じ)
-    fireEvent.click(bar);
+    fireEvent.click(bar());
 
     expect(moved).toEqual(['next']);
     expect(selected).toEqual([]);
 
     // 次の操作は普通に選択できる
-    fireEvent.click(bar);
+    fireEvent.click(bar());
     expect(selected.map((h) => h.ID)).toEqual(['1']);
   });
 });

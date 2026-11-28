@@ -50,9 +50,11 @@ function readRangeStart(): Date {
   return calls[calls.length - 1][2] as Date;
 }
 
-/** 触れてから横へ動かすスワイプ(dx が正なら前へ、負なら次へ) */
-function swipe(timeline: HTMLElement, dx: number) {
+/** 触れてから横へ動かすスワイプ(dx が正なら前へ、負なら次へ)。
+    スワイプのたびにタイムラインが描き直るので、そのつど今の要素を触る */
+function swipe(container: HTMLElement, dx: number) {
   pointerId += 1;
+  const timeline = container.querySelector('.timeline') as HTMLElement;
   fireEvent.pointerDown(timeline, { pointerId, pointerType: 'touch', clientX: 220, clientY: 300 });
   fireEvent.pointerUp(timeline, { pointerId, pointerType: 'touch', clientX: 220 + dx, clientY: 300 });
 }
@@ -114,23 +116,22 @@ describe('Timeline', () => {
 
   it('タイムラインをスワイプすると表示範囲(1 日・3 日・1 週間)ぶん移動する', async () => {
     const { container } = renderTimeline();
-    const timeline = container.querySelector('.timeline') as HTMLElement;
 
     // 1 日表示: 右へスワイプで前日、左へスワイプで翌日
     const selectedDay = shiftDay(readRangeStart(), 7);
-    swipe(timeline, SWIPE_MIN_DX);
+    swipe(container, SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(shiftDay(selectedDay, -1 - 7));
-    swipe(timeline, -SWIPE_MIN_DX);
-    swipe(timeline, -SWIPE_MIN_DX);
+    swipe(container, -SWIPE_MIN_DX);
+    swipe(container, -SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(shiftDay(selectedDay, 1 - 7));
 
     // 3 日表示: 3 日ぶん動く
     await userEvent.click(screen.getByRole('combobox', { name: '表示範囲' }));
     await userEvent.click(await screen.findByRole('option', { name: '3日' }));
     const threeReadFrom = readRangeStart();
-    swipe(timeline, -SWIPE_MIN_DX);
+    swipe(container, -SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(shiftDay(threeReadFrom, 3));
-    swipe(timeline, SWIPE_MIN_DX);
+    swipe(container, SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(threeReadFrom);
 
     // 1 週間表示: 週単位で動く
@@ -142,11 +143,11 @@ describe('Timeline', () => {
     const heads = () => screen.getAllByText(/^\d+\/\d+/);
     expect(heads()[6].textContent).toMatch(new RegExp(`^${format(lastDay, 'M/d')}`));
 
-    swipe(timeline, -SWIPE_MIN_DX);
+    swipe(container, -SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(shiftDay(weekReadFrom, 7));
     expect(heads()[6].textContent).toMatch(new RegExp(`^${format(shiftDay(lastDay, 7), 'M/d')}`));
 
-    swipe(timeline, SWIPE_MIN_DX);
+    swipe(container, SWIPE_MIN_DX);
     expect(readRangeStart()).toEqual(weekReadFrom);
     expect(heads()[6].textContent).toMatch(new RegExp(`^${format(lastDay, 'M/d')}`));
   });

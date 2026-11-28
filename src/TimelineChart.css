@@ -1,22 +1,86 @@
-/* 画面の残り高さを使い切る(親の .screen が残りの高さを渡す) */
+/* タイムライン全体を収める欄。スワイプの横移動(指への追従と滑り込み)が画面の外へ
+   はみ出してもページの横スクロールを作らないよう、横だけ切り取る
+   (clip は縦をスクロール容器にしないので、縦スクロールはそのまま使える) */
+.timeline-clip {
+  display: flex;
+  /* 画面の残り高さを使い切る(親の .screen が残りの高さを渡す) */
+  flex: 1 1 auto;
+  /* timelineLayout.ts の MIN_TRACK_HEIGHT と揃える */
+  min-height: 240px;
+  margin-top: 0.5em;
+  overflow-x: clip;
+}
+
+/* 表示範囲 1 ぶんの面板。スワイプで横へ動かすのはこの要素 */
 .timeline {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
+  min-width: 0;
   /* timelineLayout.ts の MIN_TRACK_HEIGHT と揃える */
   min-height: 240px;
   /* 最後の時刻ラベルのための余白 */
   padding-bottom: 1.4em;
-  margin-top: 0.5em;
   /* 横へ動かすのは前の/次の範囲へ移動するスワイプとして使い、縦スクロールはそのままできるようにする */
   touch-action: pan-y;
   /* スワイプの途中でテキスト選択が始まらないようにする */
   user-select: none;
+  /* 触れているあいだは指に追従し(dragging)、手を離すと元の位置へ滑らかに戻る */
+  transition: transform 160ms ease-out;
+}
+
+/* 追従しているあいだは transition を効かせない(指の動きに遅れさせない) */
+.timeline-dragging {
+  transition: none;
 }
 
 /* 複数日表示(3 日 / 1 週間): 日を横に並べる。列は画面幅に収まるように縮し、スワイプを横スクロールに取らせない */
 .timeline-days {
   overflow-x: auto;
+}
+
+/* スワイプが決まったあとは、次の範囲が動かした方向の外側から滑り込む。
+   timeline-slide は TimelineChart がスワイプごとに描き直して毎回動き直す */
+.timeline-slide-next {
+  animation: timeline-slide-in-right 240ms ease-out;
+}
+
+.timeline-slide-prev {
+  animation: timeline-slide-in-left 240ms ease-out;
+}
+
+/* 左へスワイプ(次へ)は右から、右へスワイプ(前へ)は左から */
+@keyframes timeline-slide-in-right {
+  from {
+    transform: translateX(14%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes timeline-slide-in-left {
+  from {
+    transform: translateX(-14%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+/* 動きを抑える設定(OS の prefers-reduced-motion)ではスワイプで横に動かさない */
+@media (prefers-reduced-motion: reduce) {
+  .timeline {
+    transition: none;
+  }
+
+  .timeline-slide {
+    animation: none;
+  }
 }
 
 /* 時刻の目盛りとトラックを並べる行(複数日表示は列ぶん広がる) */
