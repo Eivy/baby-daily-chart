@@ -31,7 +31,8 @@ import { db } from './firebase';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
-import { timelineWindow, type TimelineSpan } from './timelineLayout';
+import { timelineWindow, WEEK_DAYS, type TimelineSpan } from './timelineLayout';
+import { type SwipeDirection } from './swipe';
 import TimelineChart from './TimelineChart';
 
 type Props = State & Actions;
@@ -231,6 +232,13 @@ class Timeline extends React.Component<Props, LocalState> {
     this.setState({ span: event.target.value as TimelineSpan });
   }
 
+  // スワイプで前の/次の表示範囲へ移動する(1 日表示は 1 日、1 週間表示は 1 週間ぶん)
+  swiped(direction: SwipeDirection) {
+    const days = (this.state.span === 'week' ? WEEK_DAYS : 1) * (direction === 'next' ? 1 : -1);
+    const date = this.state.date;
+    this.setState({ date: new Date(date.getFullYear(), date.getMonth(), date.getDate() + days) });
+  }
+
   openDatePicker() {
     this.setState({ datePickerOpen: true });
   }
@@ -382,6 +390,7 @@ class Timeline extends React.Component<Props, LocalState> {
             date={date}
             span={this.state.span}
             onSelect={(happen) => this.openUpdate(happen)}
+            onSwipe={(direction) => this.swiped(direction)}
           />
           <Dialog open={this.state.open} onClose={() => this.setState({ open: false })}>
             <DialogTitle>メモ</DialogTitle>

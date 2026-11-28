@@ -1,12 +1,23 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import TimelineChart from './TimelineChart';
 import { MIN_BAR_HEIGHT } from './timelineLayout';
+import { SWIPE_MIN_DX, type SwipeDirection } from './swipe';
 
 const DAY = new Date(2026, 4, 10);
 /** 実測の代わりに使うトラックの高さ(画面の残り高さを模する) */
 const TRACK_HEIGHT = 960;
+
+/** テストごとに違う pointerId を使う(1 回のジェスチャとして対応するため) */
+let pointerId = 1;
+
+/** 触れてから動かすジェスチャ(触れた要素からバブルさせてトラック全体を動かす) */
+function drag(from: HTMLElement, dx: number, dy = 5) {
+  pointerId += 1;
+  fireEvent.pointerDown(from, { pointerId, pointerType: 'touch', clientX: 200, clientY: 300 });
+  fireEvent.pointerUp(from, { pointerId, pointerType: 'touch', clientX: 200 + dx, clientY: 300 + dy });
+}
 
 function at(hour: number, minute = 0): Date {
   return new Date(DAY.getFullYear(), DAY.getMonth(), DAY.getDate(), hour, minute);
@@ -84,5 +95,56 @@ describe('TimelineChart', () => {
     expect(container.querySelectorAll('.timeline-hour')).toHaveLength(9);
     expect(screen.getByText('12:00')).toBeInTheDocument();
     expect(tracks[0].querySelectorAll('.timeline-tick')).toHaveLength(9);
+  });
+
+  it('タイムラインを左右へスワイプすると前/次の範囲へ移動する', () => {
+    const moved: SwipeDirection[] = [];
+    const { container } = render(
+      <TimelineChart
+        happens={[]}
+        date={DAY}
+        height={TRACK_HEIGHT}
+        onSelect={() => undefined}
+        onSwipe={(direction) => moved.push(direction)}
+      />,
+    );
+    const timeline = container.querySelector('.timeline') as HTMLElement;
+
+    // 右へ動かす = 左側(前)へ、左へ動かす = 右側(次)へ
+    drag(timeline, SWIPE_MIN_DX);
+    drag(timeline, -SWIPE_MIN_DX);
+    expect(moved).toEqual(['prev', 'next']);
+
+    // バーに触れるだけの動きや縦スクロールでは移動しない
+    drag(timeline, SWIPE_MIN_DX - 1);
+    drag(timeline, 60, 400);
+    expect(moved).toHaveLength(2);
+  });
+
+  it('スワイプの途中で触れていたバーは選択しない', () => {
+    const happen: Happen = { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(9), End: at(11) };
+    const selected: Happen[] = [];
+    const moved: SwipeDirection[] = [];
+    render(
+      <TimelineChart
+        happens={[happen]}
+        date={DAY}
+        height={TRACK_HEIGHT}
+        onSelect={(h) => selected.push(h)}
+        onSwipe={(direction) => moved.push(direction)}
+      />,
+    );
+    const bar = screen.getByRole('button', { name: /ねる/ });
+
+    drag(bar, -SWIPE_MIN_DX);
+    // 指を離した位置がバーの内側だとクリックが発火する(実機でも同じ)
+    fireEvent.click(bar);
+
+    expect(moved).toEqual(['next']);
+    expect(selected).toEqual([]);
+
+    // 次の操作は普通に選択できる
+    fireEvent.click(bar);
+    expect(selected.map((h) => h.ID)).toEqual(['1']);
   });
 });

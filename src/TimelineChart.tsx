@@ -10,6 +10,7 @@ import {
   type TimelineDay,
   type TimelineSpan,
 } from './timelineLayout';
+import { swipeDirection, type SwipeDirection } from './swipe';
 import './TimelineChart.css';
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   span?: TimelineSpan;
   /** バーに触れたときに編集を開く */
   onSelect: (happen: Happen) => void;
+  /** タイムラインを左右へスワイプしたとき(前の/次の表示範囲へ移動する) */
+  onSwipe?: (direction: SwipeDirection) => void;
   /** トラックの高さ(px)。省略すると画面の残り高さを実測する(テストでは固定できる) */
   height?: number;
 }
@@ -56,10 +59,13 @@ function dayLabel(day: Date): string {
   return format(day, 'M/d EEE', { locale: ja });
 }
 
-const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect, height }) => {
+const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect, onSwipe, height }) => {
   const [now, setNow] = useState(() => new Date());
   const hoursRef = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
+  /** スワイプを追う: 触れた位置と、スワイプで終わったジェスチャのクリックを無視する印 */
+  const touched = useRef<{ id: number; x: number; y: number } | null>(null);
+  const swiped = useRef(false);
 
   useEffect(() => {
     // 進行中の記録のバーを伸ばし続けるために定期的に描き直す
@@ -95,8 +101,45 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
   const ticks = useMemo(() => timelineTicks(columns[0].day.range), [columns]);
   const isWeek = span === 'week';
 
+  // 触れてから横に動かす = 前の/次の表示範囲へ移動するスワイプ。バーを選択する操作と区別する
+  const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    touched.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    swiped.current = false;
+  };
+  const pointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = touched.current;
+    touched.current = null;
+    if (!start || start.id !== event.pointerId) {
+      return;
+    }
+    const direction = swipeDirection(start, { x: event.clientX, y: event.clientY });
+    // スワイプの途中で触れていたバーのクリックが発火するため、選択しないように押さえる
+    swiped.current = direction !== null;
+    if (direction && onSwipe) {
+      onSwipe(direction);
+    }
+  };
+  // 横スクロールなどが始まってジェスチャが打ち切られたらスワイプではない
+  const pointerCancel = () => {
+    touched.current = null;
+  };
+  const swallowSwipeClick = (event: React.MouseEvent) => {
+    if (!swiped.current) {
+      return;
+    }
+    swiped.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
-    <div className={`timeline${isWeek ? ' timeline-week' : ''}`}>
+    <div
+      className={`timeline${isWeek ? ' timeline-week' : ''}`}
+      onPointerDown={pointerDown}
+      onPointerUp={pointerUp}
+      onPointerCancel={pointerCancel}
+      onClickCapture={swallowSwipeClick}
+    >
       {isWeek && (
         <div className="timeline-week-heads">
           {/* 目盛り欄のぶんを空けて、見出しをトラックと揃える */}

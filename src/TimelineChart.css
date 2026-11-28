@@ -8,9 +8,13 @@
   /* 最後の時刻ラベルのための余白 */
   padding-bottom: 1.4em;
   margin-top: 0.5em;
+  /* 横へ動かすのは前の/次の範囲へ移動するスワイプとして使い、縦スクロールはそのままできるようにする */
+  touch-action: pan-y;
+  /* スワイプの途中でテキスト選択が始まらないようにする */
+  user-select: none;
 }
 
-/* 1 週間表示: 日を横に並べる。列が狭くなりすぎる場合は横にスクロールさせる */
+/* 1 週間表示: 日を横に並べる。列は画面幅に収まるように縮し、スワイプを横スクロールに取らせない */
 .timeline-week {
   overflow-x: auto;
 }
@@ -32,7 +36,7 @@
 
 .timeline-head {
   flex: 1 1 0;
-  min-width: 3.4em;
+  min-width: 2.4em;
   font-size: 0.75rem;
   color: #333;
   white-space: nowrap;
@@ -75,7 +79,7 @@
 
 .timeline-week .timeline-track {
   flex: 1 1 0;
-  min-width: 3.4em;
+  min-width: 2.4em;
 }
 
 .timeline-tick {
