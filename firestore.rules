@@ -1,7 +1,87 @@
+rules_version = '2';
+
 service cloud.firestore {
-    match /databases/{database}/documents {
-    match /Users/{userId}/{document=**} {
-      allow read, write : if ((request.auth.uid == userId) || (request.auth.uid in get(/databases/$(database)/documents/Users/$(userId)/config/permitted).data.users));
+  match /databases/{database}/documents {
+
+    // すべてのデータは Users/{認証 UID} の下のサブコレクションに置く。
+    // 共有メンバーが書き込めるのは記録(timeline)だけ: 設定・赤ちゃん・ボタンまで書けると
+    // permitted を書き換えて第三者にアクセス権を渡せてしまう(権限の自己昇格)。
+    //
+    // 補助関数は userId と database を参照するため match の中に置く(v2 の推奨)。
+    match /Users/{userId} {
+
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      // この Documents ツリーの所有者か
+      function isOwner() {
+        return isSignedIn() && request.auth.uid == userId;
+      }
+
+      // 所有者が共有を許可したメンバーか。permitted 文書が無い人は false
+      // (permitted を読みにいくのは所有者でない請求だけ。無い文書参照はルール評価エラーに
+      // なるが、いずれにせよ拒否になるのでアクセスの結果は変わらない)
+      function isPermitted() {
+        return isSignedIn()
+          && exists(/databases/$(database)/documents/Users/$(userId)/config/permitted)
+          && request.auth.uid in get(/databases/$(database)/documents/Users/$(userId)/config/permitted).data.users;
+      }
+
+      // 所有者でも共有メンバーでも読める
+      function canRead() {
+        return isOwner() || isPermitted();
+      }
+
+      // 新しい記録の形。作り手(By)は必ずサインインしている人自身
+      function newHappenIsValid(happen) {
+        return happen.By == request.auth.uid
+          && happen.Baby is string && happen.Baby.size() <= 100
+          && happen.Label is string && happen.Label.size() <= 100
+          && happen.Memo is string && happen.Memo.size() <= 1000
+          && happen.Start is timestamp
+          && (happen.End is timestamp || happen.End == '-');
+      }
+
+      // 更新する既存の記録は必ず持つ字段だけ検査する
+      // (By・Memo を導入する前に作られた記録を編集できなくしないため)
+      function happenUpdateIsValid(happen) {
+        return happen.Start is timestamp
+          && (happen.End is timestamp || happen.End == '-');
+      }
+
+      // 更新で書き換えを許す字段。By(作り手)は誰にも変更できない
+      function onlyEditableFieldsChanged(happen) {
+        return happen.diff(resource.data).affectedKeys().hasOnly(['Baby', 'Label', 'Memo', 'Start', 'End']);
+      }
+
+      // 共有設定・物理ボタン・赤ちゃん・ボタンは所有者だけが変われる
+      match /config/{setting} {
+        allow read: if canRead();
+        allow write: if isOwner();
+      }
+
+      match /baby/{babyId} {
+        allow read: if canRead();
+        allow write: if isOwner();
+      }
+
+      match /button/{buttonId} {
+        allow read: if canRead();
+        allow write: if isOwner();
+      }
+
+      // タイムラインだけが共有メンバーも書き込める場所
+      match /timeline/{happenId} {
+        allow read: if canRead();
+        allow create: if canRead() && newHappenIsValid(request.resource.data);
+        allow update: if canRead()
+          && happenUpdateIsValid(request.resource.data)
+          && onlyEditableFieldsChanged(request.resource.data);
+        // 他人の作った記録を消せるのは所有者だけ
+        allow delete: if isOwner()
+          || (isPermitted() && resource.data.By == request.auth.uid);
+      }
     }
   }
 }

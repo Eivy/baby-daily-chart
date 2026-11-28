@@ -27,7 +27,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { errorMessage } from './errors';
 import { State } from './states';
 import { Actions, mapDispatchToProps, mapStateToProps } from './dispatcher';
@@ -118,6 +118,7 @@ class Timeline extends React.Component<Props, LocalState> {
       Baby: data.Baby,
       Label: data.Label,
       Memo: data.Memo,
+      By: data.By,
       Start: data.Start.toDate(),
       End: data.End === '-' ? data.End : data.End.toDate(),
     }
@@ -174,6 +175,12 @@ class Timeline extends React.Component<Props, LocalState> {
 
   async NewHappen(event: React.MouseEvent<HTMLButtonElement>, button: ButtonSetting, baby: string) {
     const target = event.currentTarget;
+    // 記録の作り手。ルールは「By == 自分の UID」の記録の作成だけを許可する
+    const actor = auth().currentUser?.uid;
+    if (!actor) {
+      this.showError(new Error('サインインが切れています。もう一度サインインしてください'));
+      return;
+    }
     target.disabled = true;
     const timeline = collection(db(), 'Users', this.props.user, 'timeline');
     let exist: QuerySnapshot<DocumentData>;
@@ -199,14 +206,14 @@ class Timeline extends React.Component<Props, LocalState> {
     try {
       if (button.IsDuration) {
         if (exist.empty) {
-          await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: '-' });
+          await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo ?? '', By: actor, Start: new Date(), End: '-' });
         } else {
           await Promise.all(exist.docs.map((v) => {
             return updateDoc(doc(db(), 'Users', this.props.user, 'timeline', v.id), { End: new Date() });
           }));
         }
       } else {
-        await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo, Start: new Date(), End: new Date() });
+        await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo ?? '', By: actor, Start: new Date(), End: new Date() });
       }
     }
     catch (e) {
@@ -286,6 +293,16 @@ class Timeline extends React.Component<Props, LocalState> {
         this.showError(e);
       }
     }
+  }
+
+  // 削除できるのは作り手とそのページの所有者だけ(ルールと同じ条件で見せる)
+  canDeleteHappen(happen: Happen | null): boolean {
+    if (!happen) {
+      return false;
+    }
+    const actor = auth().currentUser?.uid ?? '';
+    // By を導入する前の記録は作り手が分からないため、所有者だけにする
+    return actor === this.props.user || (happen.By !== undefined && happen.By === actor);
   }
 
   async saveHappen() {
@@ -434,7 +451,9 @@ class Timeline extends React.Component<Props, LocalState> {
             </DialogContent>
             <DialogActions>
               <Button onClick={this.saveHappen} variant="contained" color="primary">保存</Button>
-              <Button onClick={() => this.removeHappen(editing?.ID)} variant="contained" color="secondary">削除</Button>
+              {this.canDeleteHappen(editing) &&
+                <Button onClick={() => this.removeHappen(editing?.ID)} variant="contained" color="secondary">削除</Button>
+              }
               <Button onClick={this.closeUpdate} variant="contained">キャンセル</Button>
             </DialogActions>
           </Dialog>

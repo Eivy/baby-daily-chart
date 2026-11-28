@@ -1,6 +1,6 @@
 import { type FirebaseOptions, getApps, initializeApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
-import { getAuth } from 'firebase/auth';
+import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 /** /__/firebase/init.json を待ち続ける時間を上限（開発サーバー未起動時に素早く .env へフォールバックする） */
@@ -78,4 +78,30 @@ export function auth() {
 /** 初期化済みの Firebase アプリから Firestore を取り出す */
 export function db() {
   return getFirestore();
+}
+
+/**
+ * 現在のサインイン状態を 1 回だけ取り出す(起動時に前の人キャッシュを捨てるか決めるため)。
+ * 認証状態の復元が timeoutMs を過ぎても終わらなければ判定不能(undefined)を返す。
+ */
+export function signedInUid(timeoutMs: number = 2000): Promise<string | null | undefined> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = onAuthStateChanged(auth(), (user) => {
+      if (settled) return;
+      settled = true;
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+      resolve(user?.uid ?? null);
+    });
+    if (!settled) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        unsubscribe();
+        resolve(undefined);
+      }, timeoutMs);
+    }
+  });
 }

@@ -16,6 +16,8 @@ declare interface Happen {
   Baby: string;
   Label: string;
   Memo: string;
+  /** 記録を作った人の UID(共有機能導入前の記録には無い) */
+  By?: string;
   Start: Date;
   End: Date | '-';
 }

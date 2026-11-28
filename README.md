@@ -39,6 +39,15 @@ Firebase Hosting 開発サーバーのみ起動します。
 ### `npm test` / `npm run test:watch`
 
 Vitest でテストを実行します（`src/*.test.ts(x)`、jsdom 環境）。
+`src/rules.test.ts`（セキュリティルールのテスト）は Cloud Firestore エミュレーターが必要なので
+スキップされます。
+
+### `npm run test:rules`
+
+`src/rules.test.ts` を Cloud Firestore エミュレーター上で実行します。
+`firebase emulators:exec` が `firestore.rules` を読み上げてからルールを検証するため、
+**Java 21 以上**（firebase-tools 15 の要件）が必要です。
+既定の Java が古い場合は `JAVA_HOME=/opt/homebrew/opt/openjdk@21 npm run test:rules` のように指定します。
 
 ### `npm run lint`
 
@@ -62,6 +71,24 @@ VITE_FIREBASE_APP_ID=...
 VITE_FIREBASE_MEASUREMENT_ID=...
 ```
 
+## ユーザーごとの分離と共有
+
+すべてのデータは `Users/{認証 UID}` の下のサブコレクション（`baby`・`button`・`timeline`・`config`）に置き、
+`firestore.rules` が所有と共有を区別します。
+
+| 場所 | 所有者 | `config/permitted` に登録された人 | 他人 |
+|---|---|---|---|
+| `timeline` | 読み書き・削除 | 読み取り・記録の追加・更新、**自分が作った記録だけ**削除 | 読み書き不可 |
+| `baby`・`button`・`config`（赤ちゃん・ボタン・共有設定・物理ボタン） | 読み書き | 読み取りのみ | 読み書き不可 |
+| `Users/{uid}` 直下 | 読み書き不可(アプリはこの文書を使わない) | 読み書き不可 | 読み書き不可 |
+
+- 共有メンバーが `config/permitted` を書き換えられると第三者にアクセス権を渡せてしまうため、
+  設定系は所有者専用です（他人のページを `?id=` で開いた人には設定ボタンを見せません）。
+- 新しい記録は作り手を `By`（認証 UID）に保存し、`By` は後から誰も変更できません。
+  `By` を導入する前に作られた記録は作り手が分からないため、削除できるのは所有者だけです。
+- `firestore.rules` の変更は `firebase deploy --only firestore:rules` で反映します。
+  挙動は `npm run test:rules` で確認します。
+
 ## PWA（インストールとオフライン）
 
 `vite-plugin-pwa` が Web App Manifest とサービスワーカー（`sw.js`）をビルド時に生成し、
@@ -78,6 +105,11 @@ VITE_FIREBASE_MEASUREMENT_ID=...
 - Firestore / Authentication の通信はサービスワーカーでキャッシュしません。オフライン時のデータは
   Firestore SDK 自身の IndexedDB キャッシュ（オンラインで一度読めば以降は有効）が使い、
   書き込みは再接続後に送信されます。
+- Firestore のキャッシュはサインイン状態から独立して残るため、`src/cache.ts` が「このブラウザで最後に
+  使ったアカウント」を控えて、別人が開いたときに描画前に `clearIndexedDbPersistence()` で消します
+  （同じ端末で前の人の育児記録がオフラインで見えないようにするため）。サインアウト後は起動し直し、
+  その起動でのこの消去が前の人のキャッシュを捨てます。同じ人が開き直したときはキャッシュを残すので
+  オフラインで開けます。
 - 開発サーバー（`npm run dev` / `npm start`）ではサービスワーカーを生成・登録しません
   （`devOptions.enabled: false`）。サービスワーカー自体を dev で確認したい場合だけ `true` にしてください。
 
