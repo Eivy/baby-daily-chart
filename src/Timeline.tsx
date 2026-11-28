@@ -214,7 +214,9 @@ class Timeline extends React.Component<Props, LocalState> {
           }));
         }
       } else {
-        await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo ?? '', By: actor, Start: new Date(), End: new Date() });
+        // 期間を記録しないボタンは、開始と終了が同じ 1 時点の記録を作る
+        const at = new Date();
+        await addDoc(timeline, { Baby: baby, Label: button.Name, Memo: this.state.memo ?? '', By: actor, Start: at, End: at });
       }
     }
     catch (e) {
@@ -277,6 +279,10 @@ class Timeline extends React.Component<Props, LocalState> {
       next.Memo = value as string;
     } else {
       next[propName] = value as Date;
+      // 終了時間を編集しない記録は、開始時間に終了時間も追従させて 1 時点のまま保つ
+      if (propName === 'Start' && this.isPointHappen(editing)) {
+        next.End = value as Date;
+      }
     }
     this.setState({ editing: next });
   }
@@ -294,6 +300,21 @@ class Timeline extends React.Component<Props, LocalState> {
         this.showError(e);
       }
     }
+  }
+
+  // 開始時刻だけの記録か(「期間を記録」しないボタンで作った記録)。終了時間は編集しない
+  isPointHappen(happen: Happen | null): boolean {
+    if (!happen || happen.End === '-') {
+      return false;
+    }
+    // 後から終了時間を設定した記録は、期間として編集できる
+    if (happen.End.getTime() > happen.Start.getTime()) {
+      return false;
+    }
+    const babyID = this.state.babies.find((b) => b.Name === happen.Baby)?.ID;
+    const button = this.state.buttons.find((v) => v.Name === happen.Label && (v.For === undefined || v.For === '' || v.For === babyID));
+    // ボタンを消した記録など、期間を記録したか分からない記録は終了時間を編集できるままにする
+    return !!button && !button.IsDuration;
   }
 
   // 削除できるのは作り手とそのページの所有者だけ(ルールと同じ条件で見せる)
@@ -436,7 +457,7 @@ class Timeline extends React.Component<Props, LocalState> {
                 {editing && editing.End === '-' &&
                   <div>終了時間: 進行中(記録を終了するにはボタンを押してください)</div>
                 }
-                {editing && editing.End !== '-' &&
+                {editing && editing.End !== '-' && !this.isPointHappen(editing) &&
                   <DateTimePicker
                     label="終了時間"
                     format="hh:mm a"

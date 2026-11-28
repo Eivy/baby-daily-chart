@@ -14,15 +14,53 @@ vi.mock('./firebase', () => ({
   db: () => ({}),
 }));
 
-// 表示範囲の切り替えだけを見るので、Firestore は読み出し範囲を求める呼び出しとして置き換える
+// 表示範囲の切り替えと記録の編集だけを見るので、Firestore は決め打ちのデータを出す偽物に置き換える
+const { seedBabies, seedButtons, seedTimeline, snapshotOfDocs, snapshotOfTimeline } = vi.hoisted(() => {
+  // 今日の一時刻(Firestore のTimestamp の代わりに toDate を持つ値)
+  const at = (hour: number, minute = 0) => {
+    const time = new Date();
+    time.setHours(hour, minute, 0, 0);
+    return { toDate: () => time };
+  };
+  const milk = at(9);
+  return {
+    seedBabies: [{ ID: 'baby-1', Name: 'あかこ', Color: '#d32f2f' }],
+    seedButtons: [
+      { ID: 'button-1', Name: 'ミルク', IsDuration: false, UseMemo: false, For: 'baby-1' },
+      { ID: 'button-2', Name: 'ねる', IsDuration: true, UseMemo: false, For: 'baby-1' },
+    ],
+    seedTimeline: [
+      // 期間を記録しないボタン(ミルク)の記録は、開始と終了が同じ 1 時点
+      { ID: 'happen-1', Baby: 'あかこ', Label: 'ミルク', Memo: '', Start: milk, End: milk },
+      // 期間を記録するボタン(ねる)の記録は、開始から終了までの期間を持つ
+      { ID: 'happen-2', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(11), End: at(12, 30) },
+    ],
+    snapshotOfDocs: (docs: Record<string, unknown>[]) => ({
+      docChanges: () => [],
+      forEach: (fn: (v: { id: string; data: () => unknown }) => void) => {
+        docs.forEach((d) => fn({ id: String(d.ID), data: () => d }));
+      },
+    }),
+    snapshotOfTimeline: (docs: Record<string, unknown>[]) => ({
+      docChanges: () => docs.map((d) => ({ type: 'added', doc: { id: String(d.ID), data: () => d } })),
+    }),
+  };
+});
+
 vi.mock('firebase/firestore', () => ({
   addDoc: vi.fn(),
-  collection: vi.fn(() => ({})),
+  collection: vi.fn((...args: unknown[]) => ({ path: args.join('/') })),
   deleteDoc: vi.fn(),
-  doc: vi.fn(() => ({})),
-  getDocs: vi.fn(),
-  onSnapshot: vi.fn(() => () => { }),
-  query: vi.fn(() => ({})),
+  doc: vi.fn((...args: unknown[]) => ({ path: args.join('/') })),
+  getDocs: vi.fn(() => Promise.resolve({ docs: [], empty: true })),
+  onSnapshot: vi.fn((target: { path?: string }, callback: (snapshot: unknown) => void) => {
+    const path = target?.path ?? '';
+    if (path.endsWith('/baby')) callback(snapshotOfDocs(seedBabies));
+    if (path.endsWith('/button')) callback(snapshotOfDocs(seedButtons));
+    if (path.endsWith('/timeline')) callback(snapshotOfTimeline(seedTimeline));
+    return () => { };
+  }),
+  query: vi.fn((target: { path?: string }) => ({ path: target?.path ?? '' })),
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
   where: vi.fn(),
@@ -75,6 +113,23 @@ afterEach(() => {
 });
 
 describe('Timeline', () => {
+  it('期間を記録しないボタンで作った記録は、終了時間を編集しない', async () => {
+    renderTimeline();
+
+    // 期間を記録しないボタン(ミルク)のバーに触れると、開始時間だけ編集する
+    await userEvent.click(await screen.findByRole('button', { name: 'ミルク あかこ' }));
+    expect(await screen.findByRole('group', { name: '開始時間' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '終了時間' })).not.toBeInTheDocument();
+    // 開始時間以外(メモ)はこれまでどおり編集できる
+    expect(screen.getByRole('textbox', { name: 'メモ' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'キャンセル' }));
+
+    // 期間を記録するボタン(ねる)のバーは、これまでどおり終了時間も編集する
+    await userEvent.click(await screen.findByRole('button', { name: 'ねる あかこ' }));
+    expect(await screen.findByRole('group', { name: '終了時間' })).toBeInTheDocument();
+  });
+
   it('表示範囲の select で 1 日表示と 1 週間表示を切り替える', async () => {
     renderTimeline();
     // 1 日表示: 読み出し範囲の終点(選択した日の翌 0 時)から 1 週間前まで読む
