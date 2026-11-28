@@ -69,6 +69,25 @@ describe('TimelineChart', () => {
     expect(screen.getByText('進行中')).toBeInTheDocument();
   });
 
+  it('バーには色相だけ渡して、明るさは CSS の light / dark 設定で決める', () => {
+    const happens: Happen[] = [
+      { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: at(9), End: at(11) },
+      { ID: '2', Baby: 'もうこ', Label: '飲む', Memo: '', Start: at(12), End: at(12, 10) },
+    ];
+    render(<TimelineChart happens={happens} date={DAY} height={TRACK_HEIGHT} onSelect={() => undefined} />);
+
+    const sleep = screen.getByRole('button', { name: /ねる/ });
+    const drink = screen.getByRole('button', { name: /飲む/ });
+    // 赤ちゃんごとに違う色相を CSS 変数(--bar-hue)で渡す
+    const sleepHue = sleep.style.getPropertyValue('--bar-hue');
+    const drinkHue = drink.style.getPropertyValue('--bar-hue');
+    expect(sleepHue).not.toBe('');
+    expect(drinkHue).not.toBe('');
+    expect(sleepHue).not.toBe(drinkHue);
+    // 地色をインラインで指定しないことで、dark 側の配色がそのまま使える
+    expect(sleep.style.backgroundColor).toBe('');
+  });
+
   it('1 週間表示は 7 日ぶんを横に並べ、各列が 1 日ぶんの軸を使う', () => {
     const happens: Happen[] = [
       { ID: '1', Baby: 'あかこ', Label: 'ねる', Memo: '', Start: new Date(2026, 4, 6, 9), End: new Date(2026, 4, 6, 15) },

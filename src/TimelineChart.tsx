@@ -29,18 +29,19 @@ interface Props {
 /** 記録中を示す線を描き直す間隔 */
 const REFRESH_MS = 30 * 1000;
 
-/** 赤ちゃんごとに色を決める(名前からだけ決めるので並び順や更新で変わらない) */
-function colorFor(name: string): { backgroundColor: string; borderColor: string; color: string } {
+/** 赤ちゃんごとに色を決める(名前からだけ決めるので並び順や更新で変わらない)。
+    明るさは light / dark で変わるため、色相だけ CSS に渡す(色を TimelineChart.css と index.css で決める) */
+function hueFor(name: string): number {
   let hash = 0;
   for (const c of name) {
     hash = (hash * 31 + c.codePointAt(0)!) | 0;
   }
-  const hue = Math.abs(hash) % 360;
-  return {
-    backgroundColor: `hsl(${hue} 55% 88%)`,
-    borderColor: `hsl(${hue} 45% 60%)`,
-    color: `hsl(${hue} 60% 25%)`,
-  };
+  return Math.abs(hash) % 360;
+}
+
+/** 記録バーに色相を渡す(bar-hue を CSS 変数として TimelineChart.css が受け取る) */
+function barColor(baby: string): React.CSSProperties {
+  return { '--bar-hue': hueFor(baby) } as React.CSSProperties;
 }
 
 /** 1 週間表示では日付も含めて出す(列の境界で切り詰めたバーの元になった時刻を見る) */
@@ -175,7 +176,7 @@ const TimelineChart: React.FC<Props> = ({ happens, date, span = 'day', onSelect,
                   height: bar.height,
                   left: `calc(${bar.left * 100}% + 2px)`,
                   width: `calc(${bar.width * 100}% - 4px)`,
-                  ...colorFor(bar.happen.Baby),
+                  ...barColor(bar.happen.Baby),
                 }}
                 title={describe(bar.happen, now, span)}
                 onClick={() => onSelect(bar.happen)}

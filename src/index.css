@@ -1,10 +1,65 @@
+/* 色はこの欄でまとめて決める。OS の light / dark 設定(prefers-color-scheme)に合わせて切り替える
+   MUI の部品(Button・Dialog・TextField など)も src/theme.ts で同じ設定に揃える */
+:root {
+  /* フォームやスクロールバーなどブラウザ既定の描画もモードに追従させる */
+  color-scheme: light dark;
+
+  /* 画面(MUI の palette.background.default / paper と同じ値) */
+  --page-background: #ffffff;
+  --page-text: #212121;
+
+  /* タイムラインの目盛りと枠線 */
+  --timeline-head: #333;
+  --timeline-hour: #666;
+  --timeline-axis: #bbb;
+  --timeline-tick: #ddd;
+  /* 「今」の線と 1 週間表示の今日の見出し */
+  --timeline-now: #e53935;
+
+  /* 記録バーの色相は赤ちゃんの名前から決まり(TimelineChart.tsx の --bar-hue)、
+     明るさだけここでモードごとに決める */
+  --bar-bg-saturation: 55%;
+  --bar-bg-lightness: 88%;
+  --bar-border-saturation: 45%;
+  --bar-border-lightness: 60%;
+  --bar-text-saturation: 60%;
+  --bar-text-lightness: 25%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-background: #121212;
+    --page-text: #e0e0e0;
+
+    --timeline-head: #e0e0e0;
+    --timeline-hour: #9e9e9e;
+    --timeline-axis: #666;
+    --timeline-tick: #3a3a3a;
+    --timeline-now: #ef5350;
+
+    --bar-bg-saturation: 40%;
+    --bar-bg-lightness: 22%;
+    --bar-border-saturation: 45%;
+    --bar-border-lightness: 45%;
+    --bar-text-saturation: 70%;
+    --bar-text-lightness: 85%;
+  }
+}
+
 body {
   margin: 0;
+  background-color: var(--page-background);
+  color: var(--page-text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* 区切り線は既定のグレー(明色前提)を使わない */
+hr {
+  border-color: var(--timeline-axis);
 }
 
 code {

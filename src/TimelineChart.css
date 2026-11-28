@@ -38,7 +38,7 @@
   flex: 1 1 0;
   min-width: 2.4em;
   font-size: 0.75rem;
-  color: #333;
+  color: var(--timeline-head);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -52,7 +52,7 @@
 /* 今日は「今」の線と同じ色で目印する */
 .timeline-head-today {
   font-weight: 700;
-  color: #e53935;
+  color: var(--timeline-now);
 }
 
 /* 時刻の目盛り */
@@ -66,7 +66,7 @@
   position: absolute;
   left: 0.4em;
   font-size: 0.75rem;
-  color: #666;
+  color: var(--timeline-hour);
 }
 
 /* バーを置く軸(1 日表示は 1 本、1 週間表示は 1 日ぶんずつ並ぶ) */
@@ -74,7 +74,7 @@
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
-  border-left: 1px solid #bbb;
+  border-left: 1px solid var(--timeline-axis);
 }
 
 .timeline-week .timeline-track {
@@ -86,14 +86,14 @@
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed #ddd;
+  border-top: 1px dashed var(--timeline-tick);
 }
 
 .timeline-now {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px solid #e53935;
+  border-top: 1px solid var(--timeline-now);
   pointer-events: none;
 }
 
@@ -105,7 +105,12 @@
   flex-direction: column;
   align-items: flex-start;
   padding: 0.15em 0.4em;
+  /* 色相(--bar-hue)は赤ちゃんの名前から決まり(TimelineChart.tsx)、
+     彩度と明るさは index.css の CSS 変数が light / dark に合わせて決める */
+  background-color: hsl(var(--bar-hue, 0) var(--bar-bg-saturation) var(--bar-bg-lightness));
   border: 1px solid;
+  border-color: hsl(var(--bar-hue, 0) var(--bar-border-saturation) var(--bar-border-lightness));
+  color: hsl(var(--bar-hue, 0) var(--bar-text-saturation) var(--bar-text-lightness));
   border-radius: 4px;
   font: inherit;
   font-size: 0.8rem;

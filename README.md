@@ -94,6 +94,20 @@ VITE_FIREBASE_MEASUREMENT_ID=...
 サインイン（Google）はオンラインが必要です。オフラインで使えるのは、すでにサインイン済みで
 Firestore がキャッシュしているデータがある場合です。
 
+## light / dark モード
+
+OS の外観設定(`prefers-color-scheme`)に追従します。切り替えボタンはありません。
+
+- 色は `src/index.css` の CSS 変数にまとめ、`@media (prefers-color-scheme: dark)` で差し替えます
+  (地色は MUI の palette と同じ値: light `#fff` / dark `#121212`)。
+- MUI の部品(Button・Dialog・TextField・日付ピッカーなど)は `src/App.tsx` の `ThemeProvider` が
+  `src/theme.ts` の `useColorScheme()`(OS 設定の変更にも追従)でモードを切り替えて配色します。
+- 記録バーの色相は赤ちゃんの名前から決め、`--bar-hue` としてインライン指定します。
+  彩度と明るさは CSS 側が light / dark で決めるため、dark では暗い地色に明るい文字になります。
+- モバイルのステータスバー色は `index.html` の `theme-color` を light / dark で分けています。
+
+確認は OS の外観を light / dark に切り替えて行います(`npm run build && npm run preview` でも可)。
+
 ## 技術スタック
 
 - Vite 8 / Vitest 5（Create React App から移行）+ vite-plugin-pwa 2
