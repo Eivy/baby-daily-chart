@@ -29,7 +29,8 @@ Firebase Hosting 開発サーバーのみ起動します。
 ### `npm run build`
 
 型チェック(`tsc -b`)してから Vite で `build/` にバンドルします。<br>
-`firebase.json` の `hosting.public` が `build` になっているため、`firebase deploy --only hosting` でそのまま公開できます。
+`firebase.json` の `hosting.public` が `build` になっているため、`firebase deploy --only hosting` でそのまま公開できます。<br>
+`build/` にはアプリ本体に加えて `sw.js` と `manifest.json` も出力され、同じデプロイで配信されます。
 
 ### `npm run preview`
 
@@ -61,9 +62,41 @@ VITE_FIREBASE_APP_ID=...
 VITE_FIREBASE_MEASUREMENT_ID=...
 ```
 
+## PWA（インストールとオフライン）
+
+`vite-plugin-pwa` が Web App Manifest とサービスワーカー（`sw.js`）をビルド時に生成し、
+`build/index.html` に `<link rel="manifest">` を注入します。設定は `vite.config.ts` の `VitePWA()` です。
+（`public/manifest.json` は削除し、manifest の内容は `vite.config.ts` の `manifest` オプションで管理します。
+配信 URL は `manifestFilename: 'manifest.json'` で従来と同じ `/manifest.json` のままにしています）
+
+- `src/main.tsx` が `virtual:pwa-register` の `registerSW({ immediate: true })` で登録します。
+- `registerType: 'autoUpdate'` なので、新しいバージョンの配信は確認なしで再読み込みされます。
+- precache 対象: `index.html`、hash 付きの js/css、manifest とアイコン（`logo192.png` / `logo512.png` / `favicon.ico`）。
+- オフラインで `/config` のような URL を開いても `navigateFallback: '/index.html'` がアプリを返します。
+- Firebase の設定 `/__/firebase/init.json` は `NetworkFirst`（2 秒でタイムアウト）でキャッシュするため、
+  オフラインでも `src/firebase.ts` の初期化が通り、Firebase の設定が見つからないエラーになりません。
+- Firestore / Authentication の通信はサービスワーカーでキャッシュしません。オフライン時のデータは
+  Firestore SDK 自身の IndexedDB キャッシュ（オンラインで一度読めば以降は有効）が使い、
+  書き込みは再接続後に送信されます。
+- 開発サーバー（`npm run dev` / `npm start`）ではサービスワーカーを生成・登録しません
+  （`devOptions.enabled: false`）。サービスワーカー自体を dev で確認したい場合だけ `true` にしてください。
+
+### インストールとオフラインの確認手順
+
+1. `npm run build && npm run preview` で http://localhost:4173 を開く
+2. DevTools の Application → Manifest / Service Workers で manifest が読みられ
+   `sw.js` が activated になっていることを確認する
+3. DevTools の Application → Service Workers で **Offline** を有効化して再読み込みし、
+   アプリが表示されることを確認する（表示されるデータはオンライン時に読んだキャッシュです）
+4. 実機では `firebase deploy --only hosting` 後に、Chrome の「アプリとしてインストール」
+   または iOS の「ホーム画面に追加」で行う（サービスワーカーは https か localhost でしか動きません）
+
+サインイン（Google）はオンラインが必要です。オフラインで使えるのは、すでにサインイン済みで
+Firestore がキャッシュしているデータがある場合です。
+
 ## 技術スタック
 
-- Vite 8 / Vitest 5（Create React App から移行）
+- Vite 8 / Vitest 5（Create React App から移行）+ vite-plugin-pwa 2
 - React 19 / TypeScript 5.9
 - MUI v9（`@mui/material`, `@mui/icons-material`）+ `@mui/x-date-pickers`（日付ピッカー）
 - Firebase JS SDK 13（modular API）+ Cloud Firestore / Authentication
@@ -75,5 +108,6 @@ FirebaseUI（最終更新 2023、firebase ^9/^10 専用）をやめ、`firebase/
 
 - サインイン方法は Google のみです（メールアドレス+パスワード、アカウント作成、パスワードリセットの画面はありません。Email/Password プロバイダは Firebase コンソールで無効のままにできます）。
 - Google サインインはポップアップを使い、ブロックされた場合はリダイレクトへ切り替えます（リダイレクトを使うドメインは Firebase コンソールの「承認済みドメイン」に登録してください）。
+- iOS でホーム画面に追加した状態（スタンドアロン表示）ではポップアップが開けないことがあるため、インストールして使う場合はリダイレクトでのサインインも確認してください。
 - Firebase のエラーコードは `src/errors.ts` で日本語の案内に変換し、対応していないコードは `コード: 元のメッセージ` 形式で表示します。詳細はコンソールに出力します。
 - Analytics の初期化に失敗してもアプリの起動は止まりません。Firebase の設定が取得できない場合のみ起動を中断し、その理由をページに表示します。
